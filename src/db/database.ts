@@ -1,7 +1,9 @@
 import * as SQLite from 'expo-sqlite';
 
+import { pickVoltageColor } from '@/src/constants/theme';
 import {
   BoundingBox,
+  CircuitType,
   LatLng,
   LinePolygon,
   LinePolyline,
@@ -9,6 +11,8 @@ import {
   ParsedLineData,
   PatrolLog,
   PatrolStatus,
+  PlaceCategory,
+  SavedPlace,
   Tower,
   TransmissionLine,
   VoltageClass,
@@ -143,6 +147,31 @@ async function initDatabase(): Promise<SQLite.SQLiteDatabase> {
       key TEXT PRIMARY KEY NOT NULL,
       value TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS saved_places (
+      id TEXT PRIMARY KEY NOT NULL,
+      name TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'Custom',
+      note TEXT NOT NULL DEFAULT '',
+      latitude REAL NOT NULL,
+      longitude REAL NOT NULL,
+      elevation_m REAL,
+      created_at INTEGER NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_places_created ON saved_places(created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS earth_readings (
+      id TEXT PRIMARY KEY NOT NULL,
+      line_name TEXT NOT NULL,
+      loc_no TEXT NOT NULL,
+      resistance_ohm REAL NOT NULL,
+      soil_condition TEXT NOT NULL DEFAULT 'Dry',
+      remark TEXT NOT NULL DEFAULT '',
+      created_at INTEGER NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_earth_created ON earth_readings(created_at DESC);
   `);
   return db;
 }
@@ -827,4 +856,546 @@ export async function setSetting(key: string, value: string): Promise<void> {
      ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
     [key, value]
   );
+}
+
+export async function getSavedPlaces(): Promise<SavedPlace[]> {
+  const db = await getDb();
+  const rows = await db.getAllAsync(
+    `SELECT * FROM saved_places ORDER BY created_at DESC`
+  );
+  return rows.map((r: any) => ({
+    id: r.id,
+    name: r.name,
+    category: (r.category || 'Custom') as PlaceCategory,
+    note: r.note || '',
+    latitude: r.latitude,
+    longitude: r.longitude,
+    elevationM: r.elevation_m ?? null,
+    createdAt: r.created_at,
+  }));
+}
+
+export async function addSavedPlace(input: {
+  name: string;
+  category: PlaceCategory;
+  note: string;
+  latitude: number;
+  longitude: number;
+  elevationM?: number | null;
+}): Promise<SavedPlace> {
+  const db = await getDb();
+  const id = `plc_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+  const createdAt = Date.now();
+  await db.runAsync(
+    `INSERT INTO saved_places (
+      id, name, category, note, latitude, longitude, elevation_m, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      id,
+      input.name.trim(),
+      input.category,
+      input.note.trim(),
+      input.latitude,
+      input.longitude,
+      input.elevationM ?? null,
+      createdAt,
+    ]
+  );
+  return {
+    id,
+    name: input.name.trim(),
+    category: input.category,
+    note: input.note.trim(),
+    latitude: input.latitude,
+    longitude: input.longitude,
+    elevationM: input.elevationM ?? null,
+    createdAt,
+  };
+}
+
+export async function deleteSavedPlace(id: string): Promise<void> {
+  const db = await getDb();
+  await db.runAsync(`DELETE FROM saved_places WHERE id = ?`, [id]);
+}
+
+export interface EarthReading {
+  id: string;
+  lineName: string;
+  locNo: string;
+  resistanceOhm: number;
+  soilCondition: string;
+  remark: string;
+  createdAt: number;
+}
+
+export async function getEarthReadings(): Promise<EarthReading[]> {
+  const db = await getDb();
+  const rows = await db.getAllAsync(
+    `SELECT * FROM earth_readings ORDER BY created_at DESC LIMIT 200`
+  );
+  return rows.map((r: any) => ({
+    id: r.id,
+    lineName: r.line_name,
+    locNo: r.loc_no,
+    resistanceOhm: r.resistance_ohm,
+    soilCondition: r.soil_condition || 'Dry',
+    remark: r.remark || '',
+    createdAt: r.created_at,
+  }));
+}
+
+export async function addEarthReading(input: {
+  lineName: string;
+  locNo: string;
+  resistanceOhm: number;
+  soilCondition: string;
+  remark: string;
+}): Promise<EarthReading> {
+  const db = await getDb();
+  const id = `er_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+  const createdAt = Date.now();
+  await db.runAsync(
+    `INSERT INTO earth_readings (
+      id, line_name, loc_no, resistance_ohm, soil_condition, remark, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [
+      id,
+      input.lineName.trim(),
+      input.locNo.trim(),
+      input.resistanceOhm,
+      input.soilCondition.trim() || 'Dry',
+      input.remark.trim(),
+      createdAt,
+    ]
+  );
+  return {
+    id,
+    lineName: input.lineName.trim(),
+    locNo: input.locNo.trim(),
+    resistanceOhm: input.resistanceOhm,
+    soilCondition: input.soilCondition.trim() || 'Dry',
+    remark: input.remark.trim(),
+    createdAt,
+  };
+}
+
+export async function deleteEarthReading(id: string): Promise<void> {
+  const db = await getDb();
+  await db.runAsync(`DELETE FROM earth_readings WHERE id = ?`, [id]);
+}
+
+/**
+ * Create a brand new empty transmission line for self-mapping / field surveying
+ * directly on the satellite map or via live GPS.
+ */
+export async function createEmptyLine(input: {
+  name: string;
+  voltageClass: VoltageClass;
+  voltageLabel: string;
+  circuitType: CircuitType;
+  endAName?: string;
+  endBName?: string;
+}): Promise<TransmissionLine> {
+  const db = await getDb();
+  const counts = await getVoltageClassCounts();
+  const color = pickVoltageColor(input.voltageClass, counts[input.voltageClass] ?? 0);
+  const now = Date.now();
+  const id = `line_srv_${now.toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+  const fileName = `${input.name.replace(/[^a-zA-Z0-9_-]+/g, '_')}.kml`;
+
+  await db.runAsync(
+    `INSERT INTO lines (
+      id, name, file_name, voltage_class, voltage_label, circuit_type,
+      color, source_color, visible, is_sample, end_a_name, end_b_name,
+      total_length_km, tower_count, polyline_count, polygon_count,
+      used_fallback_polyline, min_lat, max_lat, min_lng, max_lng,
+      imported_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 1, 0, ?, ?, 0, 0, 0, 0, 1, NULL, NULL, NULL, NULL, ?, ?)`,
+    [
+      id,
+      input.name.trim(),
+      fileName,
+      input.voltageClass,
+      input.voltageLabel,
+      input.circuitType,
+      color,
+      input.endAName?.trim() || 'End-A S/S',
+      input.endBName?.trim() || 'End-B S/S',
+      now,
+      now,
+    ]
+  );
+
+  const saved = await db.getFirstAsync(`SELECT * FROM lines WHERE id = ?`, [id]);
+  return mapLineRow(saved);
+}
+
+/**
+ * Add a user-mapped tower directly to an existing line, automatically computing
+ * Haversine span length, cumulative chainage, bounds, and live corridor polyline!
+ */
+export async function addSurveyTowerToLine(input: {
+  lineId: string;
+  locNo: string;
+  name?: string;
+  latitude: number;
+  longitude: number;
+  elevationM?: number | null;
+  towerType?: string;
+  extension?: string;
+  foundationType?: string;
+  crossings?: string;
+  category?: 'tower' | 'substation' | 'angle_point' | 'crossing';
+}): Promise<Tower> {
+  const db = await getDb();
+  const existing = await getTowersForLine(input.lineId);
+  const seqIndex = existing.length;
+  const prev = existing.length > 0 ? existing[existing.length - 1] : null;
+  const spanM = prev
+    ? Math.round(
+        haversineMeters(
+          { latitude: prev.latitude, longitude: prev.longitude },
+          { latitude: input.latitude, longitude: input.longitude }
+        )
+      )
+    : null;
+  const cumulativeKm = prev
+    ? Number((prev.cumulativeKm + (spanM || 0) / 1000).toFixed(3))
+    : 0;
+
+  const towerId = `${input.lineId}_srv_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`;
+  const cleanLoc = input.locNo.trim();
+  const displayName = input.name?.trim() || `Loc ${cleanLoc}`;
+
+  const attrs: MetadataEntry[] = [{ key: 'Loc No.', value: cleanLoc }];
+  if (input.towerType) attrs.push({ key: 'Tower Type', value: input.towerType });
+  if (input.extension) attrs.push({ key: 'Extension', value: input.extension });
+  if (input.foundationType) attrs.push({ key: 'Foundation', value: input.foundationType });
+  if (input.crossings) attrs.push({ key: 'Crossings', value: input.crossings });
+
+  await db.withTransactionAsync(async () => {
+    if (prev && spanM !== null) {
+      await db.runAsync(`UPDATE towers SET span_next_m = ? WHERE id = ?`, [spanM, prev.id]);
+    }
+
+    await db.runAsync(
+      `INSERT INTO towers (
+        id, line_id, seq_index, name, loc_no, loc_normalized, name_lower,
+        folder, category, latitude, longitude, elevation_m,
+        tower_type, extension, span_prev_m, span_next_m, cumulative_km,
+        deviation_angle, foundation_type, crossings, substation_end,
+        description_clean, attributes_json
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 'Self Survey', ?, ?, ?, ?, ?, ?, ?, NULL, ?, '', ?, ?, '', '', ?)`,
+      [
+        towerId,
+        input.lineId,
+        seqIndex,
+        displayName,
+        cleanLoc,
+        normalizeTowerKey(cleanLoc),
+        `${displayName} ${cleanLoc}`.toLowerCase(),
+        input.category || 'tower',
+        input.latitude,
+        input.longitude,
+        input.elevationM ?? null,
+        input.towerType || '',
+        input.extension || '',
+        spanM,
+        cumulativeKm,
+        input.foundationType || '',
+        input.crossings || '',
+        JSON.stringify(attrs),
+      ]
+    );
+
+    // Rebuild corridor polyline & bounds
+    const allCoords = [
+      ...existing.map((t) => ({ latitude: t.latitude, longitude: t.longitude })),
+      { latitude: input.latitude, longitude: input.longitude },
+    ];
+    const lineRow = await db.getFirstAsync<{ color: string; name: string }>(
+      `SELECT color, name FROM lines WHERE id = ?`,
+      [input.lineId]
+    );
+    const minLat = Math.min(...allCoords.map((c) => c.latitude));
+    const maxLat = Math.max(...allCoords.map((c) => c.latitude));
+    const minLng = Math.min(...allCoords.map((c) => c.longitude));
+    const maxLng = Math.max(...allCoords.map((c) => c.longitude));
+
+    let plyCount = 0;
+    if (allCoords.length >= 2) {
+      plyCount = 1;
+      await db.runAsync(`DELETE FROM polylines WHERE line_id = ? AND is_fallback = 1`, [
+        input.lineId,
+      ]);
+      await db.runAsync(
+        `INSERT INTO polylines (
+          id, line_id, name, folder, color, width, is_fallback, coords_json, length_km
+        ) VALUES (?, ?, ?, 'Self Survey', ?, 4, 1, ?, ?)`,
+        [
+          `${input.lineId}_ply_srv`,
+          input.lineId,
+          `${lineRow?.name || 'Survey Line'} Path`,
+          lineRow?.color || '#0284C7',
+          JSON.stringify(allCoords),
+          cumulativeKm,
+        ]
+      );
+    }
+
+    await db.runAsync(
+      `UPDATE lines SET
+        tower_count = ?,
+        polyline_count = MAX(polyline_count, ?),
+        total_length_km = ?,
+        min_lat = ?, max_lat = ?, min_lng = ?, max_lng = ?,
+        updated_at = ?
+      WHERE id = ?`,
+      [
+        allCoords.length,
+        plyCount,
+        Number(cumulativeKm.toFixed(2)),
+        minLat,
+        maxLat,
+        minLng,
+        maxLng,
+        Date.now(),
+        input.lineId,
+      ]
+    );
+  });
+
+  const saved = await getTowerById(towerId);
+  return saved!;
+}
+
+/**
+ * Re-index all towers of a line, recompute Haversine prev/next spans (m) and
+ * cumulative chainage (km) from End-A, update fallback/survey polyline, and
+ * refresh line totals + bounding box atomically.
+ */
+export async function recomputeLineGeometryAndChainage(lineId: string): Promise<void> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<any>(
+    `SELECT * FROM towers WHERE line_id = ? ORDER BY seq_index ASC`,
+    [lineId]
+  );
+  const lineRow = await db.getFirstAsync<{
+    color: string;
+    name: string;
+    used_fallback_polyline: number;
+  }>(`SELECT color, name, used_fallback_polyline FROM lines WHERE id = ?`, [lineId]);
+  if (!lineRow) return;
+
+  await db.withTransactionAsync(async () => {
+    const mainLine = rows.filter((r) => r.category !== 'crossing');
+    const crossingIds = new Set(rows.filter((r) => r.category === 'crossing').map((r) => r.id));
+
+    let cumKm = 0;
+    const spanPrev = new Map<string, number | null>();
+    const spanNext = new Map<string, number | null>();
+    const cumMap = new Map<string, number>();
+
+    for (let i = 0; i < mainLine.length; i++) {
+      const cur = mainLine[i];
+      if (i === 0) {
+        spanPrev.set(cur.id, null);
+        cumMap.set(cur.id, 0);
+      } else {
+        const prev = mainLine[i - 1];
+        const distM = Math.round(
+          haversineMeters(
+            { latitude: prev.latitude, longitude: prev.longitude },
+            { latitude: cur.latitude, longitude: cur.longitude }
+          )
+        );
+        cumKm += distM / 1000;
+        spanPrev.set(cur.id, distM);
+        spanNext.set(prev.id, distM);
+        cumMap.set(cur.id, Number(cumKm.toFixed(3)));
+      }
+      if (i === mainLine.length - 1) {
+        spanNext.set(cur.id, null);
+      }
+    }
+
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      let cKm = cumMap.get(r.id) ?? 0;
+      if (crossingIds.has(r.id) && mainLine.length > 0) {
+        let best = mainLine[0];
+        let bestD = haversineMeters(
+          { latitude: r.latitude, longitude: r.longitude },
+          { latitude: best.latitude, longitude: best.longitude }
+        );
+        for (let k = 1; k < mainLine.length; k++) {
+          const d = haversineMeters(
+            { latitude: r.latitude, longitude: r.longitude },
+            { latitude: mainLine[k].latitude, longitude: mainLine[k].longitude }
+          );
+          if (d < bestD) {
+            bestD = d;
+            best = mainLine[k];
+          }
+        }
+        cKm = cumMap.get(best.id) ?? 0;
+      }
+
+      await db.runAsync(
+        `UPDATE towers SET seq_index = ?, span_prev_m = ?, span_next_m = ?, cumulative_km = ? WHERE id = ?`,
+        [i, spanPrev.get(r.id) ?? null, spanNext.get(r.id) ?? null, cKm, r.id]
+      );
+    }
+
+    // Update fallback/survey polyline if line uses one
+    if (lineRow.used_fallback_polyline === 1) {
+      await db.runAsync(`DELETE FROM polylines WHERE line_id = ? AND is_fallback = 1`, [lineId]);
+      if (mainLine.length >= 2) {
+        const coords = mainLine.map((r) => ({
+          latitude: r.latitude,
+          longitude: r.longitude,
+        }));
+        await db.runAsync(
+          `INSERT INTO polylines (
+            id, line_id, name, folder, color, width, is_fallback, coords_json, length_km
+          ) VALUES (?, ?, ?, 'Self Survey', ?, 4, 1, ?, ?)`,
+          [
+            `${lineId}_ply_srv`,
+            lineId,
+            `${lineRow.name} Path`,
+            lineRow.color || '#0284C7',
+            JSON.stringify(coords),
+            Number(cumKm.toFixed(3)),
+          ]
+        );
+      }
+    }
+
+    const plyCntRow = await db.getFirstAsync<{ cnt: number; len: number | null }>(
+      `SELECT COUNT(*) as cnt, SUM(length_km) as len FROM polylines WHERE line_id = ?`,
+      [lineId]
+    );
+
+    const minLat = rows.length > 0 ? Math.min(...rows.map((r) => r.latitude)) : null;
+    const maxLat = rows.length > 0 ? Math.max(...rows.map((r) => r.latitude)) : null;
+    const minLng = rows.length > 0 ? Math.min(...rows.map((r) => r.longitude)) : null;
+    const maxLng = rows.length > 0 ? Math.max(...rows.map((r) => r.longitude)) : null;
+    const totalLen = Number(
+      ((plyCntRow?.len && plyCntRow.len > 0) ? plyCntRow.len : cumKm).toFixed(2)
+    );
+
+    await db.runAsync(
+      `UPDATE lines SET
+        tower_count = ?,
+        polyline_count = ?,
+        total_length_km = ?,
+        min_lat = ?, max_lat = ?, min_lng = ?, max_lng = ?,
+        updated_at = ?
+      WHERE id = ?`,
+      [
+        rows.length,
+        plyCntRow?.cnt ?? 0,
+        totalLen,
+        minLat,
+        maxLat,
+        minLng,
+        maxLng,
+        Date.now(),
+        lineId,
+      ]
+    );
+  });
+}
+
+export async function updateTowerFull(
+  towerId: string,
+  patch: {
+    locNo: string;
+    name: string;
+    category: 'tower' | 'substation' | 'angle_point' | 'crossing';
+    latitude: number;
+    longitude: number;
+    elevationM: number | null;
+    towerType: string;
+    extension: string;
+    deviationAngle: string;
+    foundationType: string;
+    crossings: string;
+    substationEnd: string;
+    descriptionClean: string;
+    extraAttrs?: MetadataEntry[];
+  }
+): Promise<Tower | null> {
+  const db = await getDb();
+  const existing = await db.getFirstAsync<{ line_id: string }>(
+    `SELECT line_id FROM towers WHERE id = ?`,
+    [towerId]
+  );
+  if (!existing) return null;
+
+  const cleanLoc = patch.locNo.trim();
+  const cleanName = patch.name.trim() || `Loc ${cleanLoc}`;
+  const attrs: MetadataEntry[] = [{ key: 'Loc No.', value: cleanLoc }];
+  if (patch.towerType.trim()) attrs.push({ key: 'Tower Type', value: patch.towerType.trim() });
+  if (patch.extension.trim()) attrs.push({ key: 'Extension', value: patch.extension.trim() });
+  if (patch.deviationAngle.trim())
+    attrs.push({ key: 'Deviation Angle', value: patch.deviationAngle.trim() });
+  if (patch.foundationType.trim())
+    attrs.push({ key: 'Foundation / Soil', value: patch.foundationType.trim() });
+  if (patch.crossings.trim()) attrs.push({ key: 'Crossings', value: patch.crossings.trim() });
+  if (patch.substationEnd.trim())
+    attrs.push({ key: 'Substation End', value: patch.substationEnd.trim() });
+  if (patch.elevationM !== null)
+    attrs.push({ key: 'Elevation / RL (m)', value: patch.elevationM.toFixed(1) });
+  if (patch.descriptionClean.trim())
+    attrs.push({ key: 'Notes', value: patch.descriptionClean.trim() });
+  if (patch.extraAttrs?.length) {
+    for (const e of patch.extraAttrs) {
+      if (e.key.trim() && e.value.trim()) attrs.push({ key: e.key.trim(), value: e.value.trim() });
+    }
+  }
+
+  await db.runAsync(
+    `UPDATE towers SET
+      loc_no = ?, loc_normalized = ?, name = ?, name_lower = ?,
+      category = ?, latitude = ?, longitude = ?, elevation_m = ?,
+      tower_type = ?, extension = ?, deviation_angle = ?,
+      foundation_type = ?, crossings = ?, substation_end = ?,
+      description_clean = ?, attributes_json = ?
+    WHERE id = ?`,
+    [
+      cleanLoc,
+      normalizeTowerKey(cleanLoc),
+      cleanName,
+      `${cleanName} ${cleanLoc}`.toLowerCase(),
+      patch.category,
+      patch.latitude,
+      patch.longitude,
+      patch.elevationM,
+      patch.towerType.trim(),
+      patch.extension.trim(),
+      patch.deviationAngle.trim(),
+      patch.foundationType.trim(),
+      patch.crossings.trim(),
+      patch.substationEnd.trim(),
+      patch.descriptionClean.trim(),
+      JSON.stringify(attrs),
+      towerId,
+    ]
+  );
+
+  await recomputeLineGeometryAndChainage(existing.line_id);
+  return getTowerById(towerId);
+}
+
+export async function deleteTowerById(towerId: string): Promise<string | null> {
+  const db = await getDb();
+  const existing = await db.getFirstAsync<{ line_id: string }>(
+    `SELECT line_id FROM towers WHERE id = ?`,
+    [towerId]
+  );
+  if (!existing) return null;
+  await db.runAsync(`DELETE FROM towers WHERE id = ?`, [towerId]);
+  await recomputeLineGeometryAndChainage(existing.line_id);
+  return existing.line_id;
 }

@@ -26,6 +26,7 @@ import {
   updateLineVisibility,
 } from '@/src/db/database';
 import { TransmissionLine } from '@/src/types/grid';
+import { exportSingleLineAsKml } from '@/src/utils/exporters';
 import {
   pickAndImportKmlFiles,
   pickFolderAndImportKmlFiles,
@@ -318,6 +319,13 @@ export default function LinesScreen() {
                   <Text style={[styles.cardActionText, { color: colors.primary }]}>Map</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
+                  onPress={() => exportSingleLineAsKml(item.id, item.name)}
+                  style={styles.cardAction}
+                >
+                  <Ionicons name="globe-outline" size={16} color="#059669" />
+                  <Text style={[styles.cardActionText, { color: '#059669' }]}>Export KML</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
                   onPress={() => openEditModal(item)}
                   style={styles.cardAction}
                 >
@@ -589,14 +597,13 @@ const styles = StyleSheet.create({
   },
   cardAction: {
     flex: 1,
-    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 4,
-    paddingVertical: 10,
+    gap: 2,
+    paddingVertical: 8,
   },
   cardActionText: {
-    fontSize: 12.5,
+    fontSize: 11,
     fontWeight: '700',
   },
   emptyCard: {

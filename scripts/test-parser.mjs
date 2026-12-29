@@ -63,6 +63,10 @@ const {
   parseLatLngInput,
   estimateFaultLocation,
   haversineMeters,
+  bearingDegrees,
+  bearingToCompass,
+  polygonAreaSqMeters,
+  formatArea,
 } = loadTs('src/utils/geo.ts');
 const {
   parseKmlColor,
@@ -184,6 +188,22 @@ async function run() {
   const parsedSpaced = parseKmlString(spacedXml, '132kV_SC_Spaced.kml');
   assert.equal(parsedSpaced.towers.length, 2);
   assert.equal(parsedSpaced.voltageClass, '132kV');
+
+  // 11. Ruler bearing & polygon area math
+  const brngE = bearingDegrees(
+    { latitude: 29.0, longitude: 77.7 },
+    { latitude: 29.0, longitude: 77.8 }
+  );
+  assert.ok(brngE > 85 && brngE < 95);
+  assert.equal(bearingToCompass(brngE), 'E');
+  const sqM = polygonAreaSqMeters([
+    { latitude: 29.0, longitude: 77.7 },
+    { latitude: 29.0, longitude: 77.701 },
+    { latitude: 29.001, longitude: 77.701 },
+    { latitude: 29.001, longitude: 77.7 },
+  ]);
+  assert.ok(sqM > 9000 && sqM < 13000);
+  assert.ok(formatArea(sqM).includes('ha') || formatArea(sqM).includes('m²'));
 
   console.log('ALL PARSER, NATURAL SORT, GEO, KMZ, AND TWFL TESTS PASSED!');
 }

@@ -266,3 +266,66 @@ export function estimateFaultLocation(
     clamped,
   };
 }
+
+/**
+ * Initial forward compass bearing (0°–360°) from point A to point B.
+ */
+export function bearingDegrees(a: LatLng, b: LatLng): number {
+  const lat1 = toRad(a.latitude);
+  const lat2 = toRad(b.latitude);
+  const dLng = toRad(b.longitude - a.longitude);
+  const y = Math.sin(dLng) * Math.cos(lat2);
+  const x =
+    Math.cos(lat1) * Math.sin(lat2) -
+    Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLng);
+  const brng = (Math.atan2(y, x) * 180) / Math.PI;
+  return (brng + 360) % 360;
+}
+
+export function bearingToCompass(deg: number): string {
+  const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+  return dirs[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
+}
+
+/**
+ * Spherical-excess approximation of polygon area in square meters
+ * (accurate for substations, tower footings, RoW corridors, and plots).
+ */
+export function polygonAreaSqMeters(coords: LatLng[]): number {
+  if (coords.length < 3) return 0;
+  let total = 0;
+  const n = coords.length;
+  for (let i = 0; i < n; i++) {
+    const p1 = coords[i];
+    const p2 = coords[(i + 1) % n];
+    total += toRad(p2.longitude - p1.longitude) * (2 + Math.sin(toRad(p1.latitude)) + Math.sin(toRad(p2.latitude)));
+  }
+  return Math.abs((total * EARTH_RADIUS_M * EARTH_RADIUS_M) / 2);
+}
+
+export function formatArea(sqMeters: number): string {
+  if (!Number.isFinite(sqMeters) || sqMeters <= 0) return '0 m²';
+  if (sqMeters >= 1_000_000) return `${(sqMeters / 1_000_000).toFixed(3)} km²`;
+  if (sqMeters >= 10_000) return `${(sqMeters / 10_000).toFixed(2)} ha (${(sqMeters / 4046.856).toFixed(2)} ac)`;
+  return `${Math.round(sqMeters).toLocaleString()} m²`;
+}
+
+/**
+ * 100% FREE elevation / RL lookup (Copernicus DEM 90m via Open-Meteo).
+ * No API key, no credit card. Sends only one lat/lng point on explicit tap.
+ */
+export async function fetchFreeElevationM(coord: LatLng): Promise<number> {
+  const url =
+    `https://api.open-meteo.com/v1/elevation` +
+    `?latitude=${coord.latitude.toFixed(5)}&longitude=${coord.longitude.toFixed(5)}`;
+  const res = await fetch(url);
+  if (!res.ok) {
+    throw new Error(`Elevation service returned HTTP ${res.status}.`);
+  }
+  const data = await res.json();
+  const elev = Array.isArray(data?.elevation) ? data.elevation[0] : data?.elevation;
+  if (typeof elev !== 'number' || !Number.isFinite(elev)) {
+    throw new Error('Elevation data unavailable for this coordinate.');
+  }
+  return elev;
+}

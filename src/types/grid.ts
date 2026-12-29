@@ -209,3 +209,22 @@ export interface MapJumpTarget {
   fault?: FaultEstimate;
   timestamp: number;
 }
+
+export type PlaceCategory =
+  | 'Approach Road'
+  | 'Fault Spot'
+  | 'Substation Gate'
+  | 'Material Yard'
+  | 'Crossing'
+  | 'Custom';
+
+export interface SavedPlace {
+  id: string;
+  name: string;
+  category: PlaceCategory;
+  note: string;
+  latitude: number;
+  longitude: number;
+  elevationM: number | null;
+  createdAt: number;
+}

@@ -19,6 +19,7 @@ import { useTheme } from '@/src/context/ThemeContext';
 import { addPatrolLog, getTowerPatrolLogs } from '@/src/db/database';
 import { LatLng, PatrolLog, PatrolStatus, Tower } from '@/src/types/grid';
 import {
+  fetchFreeElevationM,
   formatDD,
   formatDistance,
   formatDMS,
@@ -36,6 +37,8 @@ interface TowerSheetProps {
   hasActiveRoute?: boolean;
   onClearRoute?: () => void;
   routeSummary?: { distanceText: string; durationText: string } | null;
+  onEditTower?: (tower: Tower) => void;
+  onDeleteTower?: (tower: Tower) => void;
 }
 
 export function TowerSheet({
@@ -48,6 +51,8 @@ export function TowerSheet({
   hasActiveRoute,
   onClearRoute,
   routeSummary,
+  onEditTower,
+  onDeleteTower,
 }: TowerSheetProps) {
   const { colors } = useTheme();
   const [selectedStatus, setSelectedStatus] = useState<PatrolStatus>('OK');
@@ -56,11 +61,14 @@ export function TowerSheet({
   const [recentLogs, setRecentLogs] = useState<PatrolLog[]>([]);
   const [copiedKey, setCopiedKey] = useState<'dd' | 'dms' | null>(null);
   const [routeLoading, setRouteLoading] = useState(false);
+  const [fetchedElevM, setFetchedElevM] = useState<number | null>(null);
+  const [elevLoading, setElevLoading] = useState(false);
 
   useEffect(() => {
     if (!tower || !visible) return;
     setRemark('');
     setCopiedKey(null);
+    setFetchedElevM(null);
     getTowerPatrolLogs(tower.id, 4)
       .then((logs) => {
         setRecentLogs(logs);
@@ -143,7 +151,12 @@ export function TowerSheet({
     { label: 'Substation End', value: tower.substationEnd },
     {
       label: 'Elevation / RL',
-      value: tower.elevationM !== null ? `${tower.elevationM.toFixed(1)} m` : '',
+      value:
+        tower.elevationM !== null
+          ? `${tower.elevationM.toFixed(1)} m`
+          : fetchedElevM !== null
+            ? `${Math.round(fetchedElevM)} m MSL (DEM)`
+            : '',
     },
     { label: 'Folder', value: tower.folder },
   ].filter((f) => f.value && f.value.trim().length > 0);
@@ -262,6 +275,37 @@ export function TowerSheet({
                 <Text style={[styles.secCtaText, { color: colors.text }]}>Share Info</Text>
               </TouchableOpacity>
 
+              <TouchableOpacity
+                onPress={async () => {
+                  setElevLoading(true);
+                  try {
+                    const rl = await fetchFreeElevationM({
+                      latitude: tower.latitude,
+                      longitude: tower.longitude,
+                    });
+                    setFetchedElevM(rl);
+                  } catch (err: any) {
+                    Alert.alert('Elevation Lookup', err?.message || 'Unable to fetch RL offline.');
+                  } finally {
+                    setElevLoading(false);
+                  }
+                }}
+                disabled={elevLoading}
+                style={[
+                  styles.secCta,
+                  { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+                ]}
+              >
+                {elevLoading ? (
+                  <ActivityIndicator size="small" color={colors.warning} />
+                ) : (
+                  <Ionicons name="trending-up" size={18} color={colors.warning} />
+                )}
+                <Text style={[styles.secCtaText, { color: colors.text }]}>
+                  {fetchedElevM !== null ? `${Math.round(fetchedElevM)} m` : 'Get RL'}
+                </Text>
+              </TouchableOpacity>
+
               {onPreviewRoute && (
                 <TouchableOpacity
                   onPress={handleRouteToggle}
@@ -301,6 +345,53 @@ export function TowerSheet({
                 <Text style={[styles.routeBannerText, { color: colors.text }]}>
                   Road Preview: {routeSummary.distanceText} · {routeSummary.durationText}
                 </Text>
+              </View>
+            )}
+
+            {/* Edit & Delete tower customization actions */}
+            {(onEditTower || onDeleteTower) && (
+              <View style={styles.secondaryCtaRow}>
+                {onEditTower && (
+                  <TouchableOpacity
+                    onPress={() => onEditTower(tower)}
+                    style={[
+                      styles.secCta,
+                      { backgroundColor: colors.infoSoft, borderColor: colors.primary },
+                    ]}
+                  >
+                    <Ionicons name="create-outline" size={17} color={colors.primary} />
+                    <Text style={[styles.secCtaText, { color: colors.primary }]}>
+                      Edit Tower
+                    </Text>
+                  </TouchableOpacity>
+                )}
+                {onDeleteTower && (
+                  <TouchableOpacity
+                    onPress={() => {
+                      Alert.alert(
+                        'Delete Tower?',
+                        `Remove "${tower.name}" (Loc ${tower.locNo}) from this line? Remaining spans & chainage will recalculate automatically.`,
+                        [
+                          { text: 'Cancel', style: 'cancel' },
+                          {
+                            text: 'Delete',
+                            style: 'destructive',
+                            onPress: () => onDeleteTower(tower),
+                          },
+                        ]
+                      );
+                    }}
+                    style={[
+                      styles.secCta,
+                      { backgroundColor: colors.dangerSoft, borderColor: colors.danger },
+                    ]}
+                  >
+                    <Ionicons name="trash-outline" size={17} color={colors.danger} />
+                    <Text style={[styles.secCtaText, { color: colors.danger }]}>
+                      Delete Tower
+                    </Text>
+                  </TouchableOpacity>
+                )}
               </View>
             )}
 

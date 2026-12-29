@@ -12,6 +12,7 @@ import {
   LinePolygon,
   LinePolyline,
   MapLayerType,
+  SavedPlace,
   Tower,
 } from '@/src/types/grid';
 
@@ -61,9 +62,14 @@ interface TransmissionMapProps {
   selectedTower: Tower | null;
   faultEstimate: FaultEstimate | null;
   roadRouteCoords: LatLng[];
+  measurePoints: LatLng[];
+  savedPlaces: SavedPlace[];
+  showCrosshair: boolean;
   showPolylines: boolean;
   onCameraMove: (event: MapCameraMove) => void;
   onMarkerPress: (towerId: string) => void;
+  onMapPress?: (coord: LatLng) => void;
+  onPlacePress?: (place: SavedPlace) => void;
   onMapLoaded?: () => void;
 }
 
@@ -79,9 +85,14 @@ function NativeMapLibreMap({
   selectedTower,
   faultEstimate,
   roadRouteCoords,
+  measurePoints,
+  savedPlaces,
+  showCrosshair,
   showPolylines,
   onCameraMove,
   onMarkerPress,
+  onMapPress,
+  onPlacePress,
   onMapLoaded,
 }: TransmissionMapProps) {
   const { colors } = useTheme();
@@ -229,7 +240,10 @@ function NativeMapLibreMap({
         id: t.id,
         properties: {
           id: t.id,
-          locNo: t.locNo || t.name,
+          locNo:
+            t.category === 'substation'
+              ? t.name
+              : `Loc ${t.locNo || t.name}${t.towerType ? ` (${t.towerType.split(' ')[0]})` : ''}`,
           color: isSelected ? '#0EA5E9' : t.lineColor || '#0284C7',
           strokeColor: isSelected ? '#FDE047' : '#FFFFFF',
           radius: isSelected ? 10 : isSub ? 8 : 6.5,
@@ -275,24 +289,106 @@ function NativeMapLibreMap({
     [faultEstimate]
   );
 
+  // Measurement Ruler GeoJSON (line + closed area fill + numbered vertices)
+  const measureLineGeoJson = useMemo<FeatureCollection<LineString>>(
+    () => ({
+      type: 'FeatureCollection',
+      features:
+        measurePoints.length >= 2
+          ? [
+              {
+                type: 'Feature',
+                id: 'measure_line',
+                properties: {},
+                geometry: {
+                  type: 'LineString',
+                  coordinates: measurePoints.map((c) => [c.longitude, c.latitude]),
+                },
+              },
+            ]
+          : [],
+    }),
+    [measurePoints]
+  );
+
+  const measureAreaGeoJson = useMemo<FeatureCollection<Polygon>>(
+    () => ({
+      type: 'FeatureCollection',
+      features:
+        measurePoints.length >= 3
+          ? [
+              {
+                type: 'Feature',
+                id: 'measure_area',
+                properties: {},
+                geometry: {
+                  type: 'Polygon',
+                  coordinates: [
+                    [
+                      ...measurePoints.map((c) => [c.longitude, c.latitude]),
+                      [measurePoints[0].longitude, measurePoints[0].latitude],
+                    ],
+                  ],
+                },
+              },
+            ]
+          : [],
+    }),
+    [measurePoints]
+  );
+
+  const measurePointsGeoJson = useMemo<FeatureCollection<Point>>(
+    () => ({
+      type: 'FeatureCollection',
+      features: measurePoints.map((pt, idx) => ({
+        type: 'Feature',
+        id: `m_pt_${idx}`,
+        properties: { label: String(idx + 1) },
+        geometry: { type: 'Point', coordinates: [pt.longitude, pt.latitude] },
+      })),
+    }),
+    [measurePoints]
+  );
+
+  // Saved Places GeoJSON ("My Places" golden pins)
+  const placesGeoJson = useMemo<FeatureCollection<Point>>(
+    () => ({
+      type: 'FeatureCollection',
+      features: savedPlaces.map((p) => ({
+        type: 'Feature',
+        id: p.id,
+        properties: { id: p.id, name: p.name },
+        geometry: { type: 'Point', coordinates: [p.longitude, p.latitude] },
+      })),
+    }),
+    [savedPlaces]
+  );
+
   const { Map, Camera, GeoJSONSource, Layer, UserLocation } = MapLibre;
 
   return (
-    <Map
-      style={StyleSheet.absoluteFill}
-      mapStyle={mapStyle}
-      dragPan
-      touchZoom
-      doubleTapZoom
-      touchRotate
-      touchPitch
-      compass
-      compassHiddenFacingNorth={false}
-      compassPosition={{ top: 120, left: 12 }}
-      attribution
-      attributionPosition={{ bottom: 6, right: 6 }}
-      logo={false}
-      onDidFinishLoadingMap={() => onMapLoaded?.()}
+    <View style={StyleSheet.absoluteFill}>
+      <Map
+        style={StyleSheet.absoluteFill}
+        mapStyle={mapStyle}
+        dragPan
+        touchZoom
+        doubleTapZoom
+        touchRotate
+        touchPitch
+        compass
+        compassHiddenFacingNorth={false}
+        compassPosition={{ top: 120, left: 12 }}
+        attribution
+        attributionPosition={{ bottom: 6, right: 6 }}
+        logo={false}
+        onDidFinishLoadingMap={() => onMapLoaded?.()}
+        onPress={(e: any) => {
+          const coords = e?.nativeEvent?.lngLat;
+          if (Array.isArray(coords) && coords.length >= 2 && onMapPress) {
+            onMapPress({ latitude: coords[1], longitude: coords[0] });
+          }
+        }}
       onRegionDidChange={(e: any) => {
         const vs = e?.nativeEvent;
         if (!vs?.center) return;
@@ -325,7 +421,7 @@ function NativeMapLibreMap({
           bearing: 0,
         }}
         minZoom={3}
-        maxZoom={19}
+        maxZoom={21}
       />
 
       {/* Live GPS blue dot gated strictly behind granted runtime permission */}
@@ -416,6 +512,86 @@ function NativeMapLibreMap({
         />
       </GeoJSONSource>
 
+      {/* Saved Places ("My Places") Pins */}
+      <GeoJSONSource
+        id="grid-places-src"
+        data={placesGeoJson}
+        hitbox={{ top: 18, right: 18, bottom: 18, left: 18 }}
+        onPress={(e: any) => {
+          const fid = e?.nativeEvent?.features?.[0]?.properties?.id;
+          const place = savedPlaces.find((p) => p.id === fid);
+          if (place && onPlacePress) {
+            e.stopPropagation?.();
+            onPlacePress(place);
+          }
+        }}
+      >
+        <Layer
+          id="grid-places-circle"
+          type="circle"
+          paint={{
+            'circle-color': '#F59E0B',
+            'circle-radius': 8.5,
+            'circle-stroke-color': '#FFFFFF',
+            'circle-stroke-width': 2.5,
+          }}
+        />
+        <Layer
+          id="grid-places-label"
+          type="symbol"
+          minzoom={11}
+          layout={{
+            'text-field': ['get', 'name'],
+            'text-size': 11,
+            'text-offset': [0, 1.3],
+            'text-anchor': 'top',
+          }}
+          paint={{
+            'text-color': '#FEF3C7',
+            'text-halo-color': '#0F172A',
+            'text-halo-width': 1.8,
+          }}
+        />
+      </GeoJSONSource>
+
+      {/* Google Earth-style Measurement Ruler Overlay */}
+      <GeoJSONSource id="grid-measure-area-src" data={measureAreaGeoJson}>
+        <Layer
+          id="grid-measure-area-fill"
+          type="fill"
+          paint={{ 'fill-color': '#22D3EE', 'fill-opacity': 0.22 }}
+        />
+      </GeoJSONSource>
+      <GeoJSONSource id="grid-measure-line-src" data={measureLineGeoJson}>
+        <Layer
+          id="grid-measure-line-layer"
+          type="line"
+          paint={{
+            'line-color': '#FDE047',
+            'line-width': 4,
+            'line-dasharray': [2, 1.5],
+          }}
+        />
+      </GeoJSONSource>
+      <GeoJSONSource id="grid-measure-pts-src" data={measurePointsGeoJson}>
+        <Layer
+          id="grid-measure-pts-circle"
+          type="circle"
+          paint={{
+            'circle-color': '#0891B2',
+            'circle-radius': 9,
+            'circle-stroke-color': '#FEF08A',
+            'circle-stroke-width': 2.5,
+          }}
+        />
+        <Layer
+          id="grid-measure-pts-label"
+          type="symbol"
+          layout={{ 'text-field': ['get', 'label'], 'text-size': 10 }}
+          paint={{ 'text-color': '#FFFFFF' }}
+        />
+      </GeoJSONSource>
+
       {/* TWFL Fault Pin */}
       <GeoJSONSource id="grid-fault-src" data={faultGeoJson}>
         <Layer
@@ -445,6 +621,14 @@ function NativeMapLibreMap({
         />
       </GeoJSONSource>
     </Map>
+    {showCrosshair && (
+      <View pointerEvents="none" style={styles.crosshairWrap}>
+        <View style={styles.crosshairH} />
+        <View style={styles.crosshairV} />
+        <View style={styles.crosshairDot} />
+      </View>
+    )}
+    </View>
   );
 }
 
@@ -489,5 +673,36 @@ const styles = StyleSheet.create({
     fontSize: 14,
     textAlign: 'center',
     lineHeight: 21,
+  },
+  crosshairWrap: {
+    position: 'absolute',
+    top: '50%',
+    left: '50%',
+    width: 36,
+    height: 36,
+    marginLeft: -18,
+    marginTop: -18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  crosshairH: {
+    position: 'absolute',
+    width: 32,
+    height: 2,
+    backgroundColor: '#FEF08A',
+  },
+  crosshairV: {
+    position: 'absolute',
+    width: 2,
+    height: 32,
+    backgroundColor: '#FEF08A',
+  },
+  crosshairDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#0EA5E9',
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
   },
 });

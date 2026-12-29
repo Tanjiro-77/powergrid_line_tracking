@@ -68,6 +68,19 @@ export default function TabsLayout() {
           ),
         }}
       />
+      <Tabs.Screen
+        name="tools"
+        options={{
+          title: 'Tools',
+          tabBarIcon: ({ color, size, focused }) => (
+            <Ionicons
+              name={focused ? 'construct' : 'construct-outline'}
+              size={size}
+              color={typeof color === 'string' ? color : colors.textMuted}
+            />
+          ),
+        }}
+      />
     </Tabs>
   );
 }

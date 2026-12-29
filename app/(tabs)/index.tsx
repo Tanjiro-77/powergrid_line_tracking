@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
 import * as Location from 'expo-location';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -14,7 +15,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { FaultLocatorModal } from '@/src/components/FaultLocatorModal';
 import { LayersSheet } from '@/src/components/LayersSheet';
+import { PlacesModal } from '@/src/components/PlacesModal';
 import { SearchBar } from '@/src/components/SearchBar';
+import { SurveyModal } from '@/src/components/SurveyModal';
 import { TowerSheet } from '@/src/components/TowerSheet';
 import {
   MapCameraMove,
@@ -24,8 +27,10 @@ import {
 import { useGrid } from '@/src/context/GridContext';
 import { useTheme } from '@/src/context/ThemeContext';
 import {
+  deleteTowerById,
   findNearestTower,
   getAdjacentTower,
+  getSavedPlaces,
   getTowerById,
   getTowersInBounds,
   getVisiblePolygons,
@@ -37,14 +42,23 @@ import {
   LinePolygon,
   LinePolyline,
   MapLayerType,
+  SavedPlace,
   Tower,
   TransmissionLine,
 } from '@/src/types/grid';
 import {
+  bearingDegrees,
+  bearingToCompass,
   boundsCenterAndZoom,
   cameraToViewportBounds,
+  fetchFreeElevationM,
+  formatArea,
+  formatDD,
   formatDistance,
+  formatDMS,
+  haversineMeters,
   mergeBounds,
+  polygonAreaSqMeters,
 } from '@/src/utils/geo';
 import { fetchRoadRoutePreview } from '@/src/utils/navigation';
 
@@ -106,8 +120,38 @@ export default function MapScreen() {
   } | null>(null);
 
   const [cameraTelemetry, setCameraTelemetry] = useState({ zoom: DEFAULT_ZOOM, tilt: 0, bearing: 0 });
+  const [centerCoord, setCenterCoord] = useState<LatLng>(DEFAULT_CENTER);
   const [hintText, setHintText] = useState<string | null>(null);
   const [isTilted, setIsTilted] = useState(false);
+
+  // Google Earth-style BEAST tools state
+  const [mapMenuOpen, setMapMenuOpen] = useState(false);
+  const [measureActive, setMeasureActive] = useState(false);
+  const [measurePoints, setMeasurePoints] = useState<LatLng[]>([]);
+  const [showCrosshair, setShowCrosshair] = useState(false);
+  const [crosshairElev, setCrosshairElev] = useState<number | null>(null);
+  const [elevLoading, setElevLoading] = useState(false);
+  const [placesVisible, setPlacesVisible] = useState(false);
+  const [savedPlaces, setSavedPlaces] = useState<SavedPlace[]>([]);
+
+  // Self-Mapping / Field Survey Builder state
+  const [surveyMode, setSurveyMode] = useState(false);
+  const [surveyCoord, setSurveyCoord] = useState<LatLng | null>(null);
+  const [editingTower, setEditingTower] = useState<Tower | null>(null);
+  const [surveyLineId, setSurveyLineId] = useState('');
+
+  const loadPlaces = useCallback(async () => {
+    try {
+      const rows = await getSavedPlaces();
+      setSavedPlaces(rows);
+    } catch {
+      setSavedPlaces([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadPlaces();
+  }, [loadPlaces]);
 
   const showToastHint = useCallback((msg: string) => {
     setHintText(msg);
@@ -274,16 +318,18 @@ export default function MapScreen() {
         tilt: event.tilt,
         bearing: event.bearing,
       };
-      setCameraTelemetry({
-        zoom: Math.round(event.zoom * 10) / 10,
-        tilt: Math.round(event.tilt),
-        bearing: Math.round(((event.bearing % 360) + 360) % 360),
-      });
 
       if (cameraTimerRef.current) clearTimeout(cameraTimerRef.current);
       cameraTimerRef.current = setTimeout(() => {
+        setCameraTelemetry({
+          zoom: Math.round(event.zoom * 10) / 10,
+          tilt: Math.round(event.tilt),
+          bearing: Math.round(((event.bearing % 360) + 360) % 360),
+        });
+        setCenterCoord({ latitude: lat, longitude: lng });
+        setCrosshairElev(null);
         loadViewportTowers({ latitude: lat, longitude: lng }, event.zoom).catch(() => {});
-      }, 220);
+      }, 240);
     },
     [loadViewportTowers]
   );
@@ -359,16 +405,69 @@ export default function MapScreen() {
     }
   };
 
+  const measureStats = useMemo(() => {
+    if (measurePoints.length < 2) {
+      return { totalM: 0, lastSegM: 0, lastBearing: 0, areaSqM: 0 };
+    }
+    let totalM = 0;
+    for (let i = 1; i < measurePoints.length; i++) {
+      totalM += haversineMeters(measurePoints[i - 1], measurePoints[i]);
+    }
+    const a = measurePoints[measurePoints.length - 2];
+    const b = measurePoints[measurePoints.length - 1];
+    return {
+      totalM,
+      lastSegM: haversineMeters(a, b),
+      lastBearing: bearingDegrees(a, b),
+      areaSqM: measurePoints.length >= 3 ? polygonAreaSqMeters(measurePoints) : 0,
+    };
+  }, [measurePoints]);
+
   const handleMarkerPress = useCallback(
     async (towerId: string) => {
+      if (measureActive) {
+        const twr = await getTowerById(towerId);
+        if (twr) {
+          setMeasurePoints((prev) => [
+            ...prev,
+            { latitude: twr.latitude, longitude: twr.longitude },
+          ]);
+          showToastHint(`Snapped to Loc ${twr.locNo}`);
+        }
+        return;
+      }
       const twr = await getTowerById(towerId);
       if (!twr) return;
       setSelectedTower(twr);
       setTowerSheetVisible(true);
       flyTo({ latitude: twr.latitude, longitude: twr.longitude }, Math.max(16.5, lastCameraRef.current.zoom), 550);
     },
-    [flyTo]
+    [measureActive, flyTo, showToastHint]
   );
+
+  const handleMapPress = useCallback(
+    (coord: LatLng) => {
+      if (surveyMode) {
+        setSurveyCoord(coord);
+        return;
+      }
+      if (!measureActive) return;
+      setMeasurePoints((prev) => [...prev, coord]);
+    },
+    [surveyMode, measureActive]
+  );
+
+  const handleCrosshairElevation = async () => {
+    setElevLoading(true);
+    try {
+      const rl = await fetchFreeElevationM(centerCoord);
+      setCrosshairElev(rl);
+    } catch (err: any) {
+      Alert.alert('Elevation Lookup', err?.message || 'Unable to fetch RL offline.');
+    } finally {
+      setElevLoading(false);
+    }
+  };
 
   const handleSelectTowerFromSearch = useCallback(
     async (tower: Tower) => {
@@ -452,9 +551,17 @@ export default function MapScreen() {
         selectedTower={selectedTower}
         faultEstimate={faultEstimate}
         roadRouteCoords={roadRouteCoords}
+        measurePoints={measurePoints}
+        savedPlaces={savedPlaces}
+        showCrosshair={showCrosshair}
         showPolylines={layerOptions.polylines}
         onCameraMove={handleCameraMove}
         onMarkerPress={handleMarkerPress}
+        onMapPress={surveyMode || measureActive ? handleMapPress : undefined}
+        onPlacePress={(place) => {
+          flyTo({ latitude: place.latitude, longitude: place.longitude }, 16.5, 600);
+          showToastHint(`${place.name} (${place.category})`);
+        }}
         onMapLoaded={() => {
           loadViewportTowers(lastCameraRef.current.center, lastCameraRef.current.zoom).catch(
             () => {}
@@ -499,6 +606,175 @@ export default function MapScreen() {
           </View>
         )}
 
+        {showCrosshair && !measureActive && (
+          <View
+            style={[
+              styles.hudCard,
+              { backgroundColor: colors.surfaceFloating, borderColor: colors.primary },
+            ]}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.hudCoord, { color: colors.text }]}>
+                {formatDD(centerCoord.latitude, centerCoord.longitude, 6)}
+              </Text>
+              <Text style={[styles.hudSub, { color: colors.textSecondary }]}>
+                {formatDMS(centerCoord.latitude, centerCoord.longitude)}
+                {crosshairElev !== null ? ` · RL ${Math.round(crosshairElev)} m` : ''}
+              </Text>
+            </View>
+            <TouchableOpacity
+              onPress={handleCrosshairElevation}
+              disabled={elevLoading}
+              style={[styles.hudBtn, { backgroundColor: colors.surfaceAlt }]}
+            >
+              {elevLoading ? (
+                <ActivityIndicator size="small" color={colors.warning} />
+              ) : (
+                <Ionicons name="trending-up" size={16} color={colors.warning} />
+              )}
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={async () => {
+                await Clipboard.setStringAsync(
+                  formatDD(centerCoord.latitude, centerCoord.longitude, 6)
+                );
+                showToastHint('Coordinates copied!');
+              }}
+              style={[styles.hudBtn, { backgroundColor: colors.surfaceAlt }]}
+            >
+              <Ionicons name="copy-outline" size={16} color={colors.primary} />
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => setPlacesVisible(true)}
+              style={[styles.hudBtn, { backgroundColor: colors.warningSoft }]}
+            >
+              <Ionicons name="bookmark" size={16} color={colors.warning} />
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {surveyMode && (
+          <View
+            style={[
+              styles.hudCard,
+              { backgroundColor: colors.successSoft, borderColor: colors.success },
+            ]}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.hudCoord, { color: colors.text }]}>
+                Survey Mode ON — Tap Map to Add Tower
+              </Text>
+              <Text style={[styles.hudSub, { color: colors.textSecondary }]}>
+                Or drop a tower at your live GPS position right now
+              </Text>
+            </View>
+            <TouchableOpacity
+              onPress={async () => {
+                const pos = await ensureLocationPermission();
+                if (pos) setSurveyCoord(pos);
+              }}
+              style={[styles.hudBtn, { backgroundColor: '#059669', width: 58 }]}
+            >
+              <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '800' }}>My GPS</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => setSurveyMode(false)}
+              style={[styles.hudBtn, { backgroundColor: colors.surfaceAlt }]}
+            >
+              <Ionicons name="close" size={17} color={colors.text} />
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {measureActive && (
+          <View
+            style={[
+              styles.hudCard,
+              { backgroundColor: colors.surfaceFloating, borderColor: '#FDE047' },
+            ]}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.hudCoord, { color: colors.text }]}>
+                {measurePoints.length < 2
+                  ? 'Tap map or towers to measure'
+                  : `Total: ${formatDistance(measureStats.totalM)}`}
+              </Text>
+              {measurePoints.length >= 2 && (
+                <Text style={[styles.hudSub, { color: colors.textSecondary }]}>
+                  Last: {formatDistance(measureStats.lastSegM)} ·{' '}
+                  {Math.round(measureStats.lastBearing)}°{' '}
+                  {bearingToCompass(measureStats.lastBearing)}
+                  {measureStats.areaSqM > 0
+                    ? ` · Area: ${formatArea(measureStats.areaSqM)}`
+                    : ''}
+                </Text>
+              )}
+            </View>
+            <TouchableOpacity
+              onPress={() => setMeasurePoints((prev) => prev.slice(0, -1))}
+              style={[styles.hudBtn, { backgroundColor: colors.surfaceAlt }]}
+            >
+              <Ionicons name="arrow-undo" size={16} color={colors.text} />
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => setMeasurePoints([])}
+              style={[styles.hudBtn, { backgroundColor: colors.dangerSoft }]}
+            >
+              <Ionicons name="trash-outline" size={16} color={colors.danger} />
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={async () => {
+                if (measurePoints.length >= 2) {
+                  await Clipboard.setStringAsync(
+                    `Distance: ${formatDistance(measureStats.totalM)} | Bearing: ${Math.round(measureStats.lastBearing)}° ${bearingToCompass(measureStats.lastBearing)}${measureStats.areaSqM > 0 ? ` | Area: ${formatArea(measureStats.areaSqM)}` : ''}`
+                  );
+                  showToastHint('Measurement copied!');
+                }
+              }}
+              style={[styles.hudBtn, { backgroundColor: colors.infoSoft }]}
+            >
+              <Ionicons name="copy-outline" size={16} color={colors.primary} />
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {mapMenuOpen && (
+          <View
+            style={[
+              styles.layerStrip,
+              { backgroundColor: colors.surfaceFloating, borderColor: colors.border },
+            ]}
+          >
+            {MAP_TYPES.map((mt) => {
+              const active = mapType === mt.key;
+              return (
+                <TouchableOpacity
+                  key={mt.key}
+                  onPress={() => {
+                    setMapType(mt.key);
+                    setMapMenuOpen(false);
+                  }}
+                  style={[
+                    styles.layerStripBtn,
+                    {
+                      backgroundColor: active ? colors.primary : 'transparent',
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.layerStripText,
+                      { color: active ? colors.primaryText : colors.text },
+                    ]}
+                  >
+                    {mt.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
+
         {hintText && (
           <View style={[styles.hintPill, { backgroundColor: colors.surfaceFloating }]}>
             <Text style={[styles.hintText, { color: colors.text }]}>{hintText}</Text>
@@ -509,17 +785,137 @@ export default function MapScreen() {
       {/* Right-side floating field controls */}
       <View style={[styles.rightControls, { bottom: 26 }]}>
         <TouchableOpacity
-          onPress={cycleMapType}
+          onPress={() => setMapMenuOpen((v) => !v)}
+          style={[
+            styles.fab,
+            {
+              backgroundColor: mapMenuOpen ? colors.primary : colors.surfaceFloating,
+              borderColor: colors.border,
+            },
+          ]}
+          accessibilityLabel="Choose Map Layer"
+        >
+          <Ionicons
+            name="globe-outline"
+            size={20}
+            color={mapMenuOpen ? colors.primaryText : colors.primary}
+          />
+          <Text
+            style={[
+              styles.fabMiniText,
+              { color: mapMenuOpen ? colors.primaryText : colors.text },
+            ]}
+          >
+            {MAP_TYPES.find((m) => m.key === mapType)?.label}
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          onPress={() => {
+            setSurveyMode((prev) => {
+              const next = !prev;
+              if (next) {
+                setMeasureActive(false);
+                showToastHint('Survey ON: tap satellite map or press My GPS to add a tower!');
+              }
+              return next;
+            });
+          }}
+          style={[
+            styles.fab,
+            {
+              backgroundColor: surveyMode ? '#059669' : colors.surfaceFloating,
+              borderColor: surveyMode ? '#FEF08A' : colors.border,
+            },
+          ]}
+          accessibilityLabel="Self-Map Survey Mode"
+        >
+          <Ionicons
+            name="add-circle"
+            size={20}
+            color={surveyMode ? '#FFFFFF' : '#059669'}
+          />
+          <Text
+            style={[
+              styles.fabMiniText,
+              { color: surveyMode ? '#FFFFFF' : colors.textMuted },
+            ]}
+          >
+            Add Tower
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          onPress={() => {
+            setMeasureActive((prev) => {
+              const next = !prev;
+              if (next) {
+                setSurveyMode(false);
+                showToastHint('Measure ON: tap map or towers to measure distance & area');
+              }
+              return next;
+            });
+          }}
+          style={[
+            styles.fab,
+            {
+              backgroundColor: measureActive ? '#0891B2' : colors.surfaceFloating,
+              borderColor: measureActive ? '#FDE047' : colors.border,
+            },
+          ]}
+          accessibilityLabel="Measure Distance and Area"
+        >
+          <Ionicons
+            name="analytics-outline"
+            size={20}
+            color={measureActive ? '#FEF08A' : colors.text}
+          />
+          <Text
+            style={[
+              styles.fabMiniText,
+              { color: measureActive ? '#FFFFFF' : colors.textMuted },
+            ]}
+          >
+            Measure
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          onPress={() => setShowCrosshair((v) => !v)}
+          style={[
+            styles.fab,
+            {
+              backgroundColor: showCrosshair ? colors.primary : colors.surfaceFloating,
+              borderColor: colors.border,
+            },
+          ]}
+          accessibilityLabel="Toggle Coordinate Crosshair"
+        >
+          <Ionicons
+            name="add-circle-outline"
+            size={20}
+            color={showCrosshair ? colors.primaryText : colors.text}
+          />
+          <Text
+            style={[
+              styles.fabMiniText,
+              { color: showCrosshair ? colors.primaryText : colors.textMuted },
+            ]}
+          >
+            Crosshair
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          onPress={() => setPlacesVisible(true)}
           style={[
             styles.fab,
             { backgroundColor: colors.surfaceFloating, borderColor: colors.border },
           ]}
-          accessibilityLabel="Switch Map Type"
+          accessibilityLabel="My Saved Places"
         >
-          <Ionicons name="globe-outline" size={20} color={colors.primary} />
-          <Text style={[styles.fabMiniText, { color: colors.text }]}>
-            {MAP_TYPES.find((m) => m.key === mapType)?.label}
-          </Text>
+          <Ionicons name="bookmark" size={19} color="#F59E0B" />
+          <Text style={[styles.fabMiniText, { color: colors.textMuted }]}>Places</Text>
         </TouchableOpacity>
 
         <TouchableOpacity
@@ -582,7 +978,7 @@ export default function MapScreen() {
         <TouchableOpacity
           onPress={cycleMode}
           style={[
-            styles.fabIconOnly,
+            styles.fab,
             { backgroundColor: colors.surfaceFloating, borderColor: colors.border },
           ]}
           accessibilityLabel="Toggle Light/Dark Theme"
@@ -591,24 +987,26 @@ export default function MapScreen() {
             name={
               mode === 'dark' ? 'moon' : mode === 'light' ? 'sunny' : 'contrast-outline'
             }
-            size={20}
+            size={19}
             color={colors.text}
           />
+          <Text style={[styles.fabMiniText, { color: colors.textMuted }]}>Theme</Text>
         </TouchableOpacity>
 
         <TouchableOpacity
           onPress={() => setFaultModalVisible(true)}
-          style={[styles.fabIconOnly, { backgroundColor: '#DC2626', borderColor: '#FCA5A5' }]}
+          style={[styles.fab, { backgroundColor: '#DC2626', borderColor: '#FCA5A5' }]}
           accessibilityLabel="Fault Locator TWFL"
         >
-          <Ionicons name="flash" size={21} color="#FFFFFF" />
+          <Ionicons name="flash" size={20} color="#FFFFFF" />
+          <Text style={[styles.fabMiniText, { color: '#FEF08A' }]}>Fault</Text>
         </TouchableOpacity>
 
         <TouchableOpacity
           onPress={handleNearestTower}
           disabled={nearestLoading}
           style={[
-            styles.fabIconOnly,
+            styles.fab,
             { backgroundColor: colors.surfaceFloating, borderColor: colors.border },
           ]}
           accessibilityLabel="Find Nearest Tower"
@@ -616,15 +1014,16 @@ export default function MapScreen() {
           {nearestLoading ? (
             <ActivityIndicator size="small" color={colors.primary} />
           ) : (
-            <Ionicons name="pin" size={21} color="#059669" />
+            <Ionicons name="pin" size={20} color="#059669" />
           )}
+          <Text style={[styles.fabMiniText, { color: colors.textMuted }]}>Nearest</Text>
         </TouchableOpacity>
 
         <TouchableOpacity
           onPress={handleLocateMe}
           disabled={locating}
           style={[
-            styles.fabIconOnly,
+            styles.fab,
             {
               backgroundColor: locationGranted ? colors.primary : colors.surfaceFloating,
               borderColor: colors.border,
@@ -640,10 +1039,18 @@ export default function MapScreen() {
           ) : (
             <Ionicons
               name="locate"
-              size={22}
+              size={20}
               color={locationGranted ? colors.primaryText : colors.text}
             />
           )}
+          <Text
+            style={[
+              styles.fabMiniText,
+              { color: locationGranted ? colors.primaryText : colors.textMuted },
+            ]}
+          >
+            My GPS
+          </Text>
         </TouchableOpacity>
       </View>
 
@@ -718,6 +1125,18 @@ export default function MapScreen() {
           setRouteSummary(null);
         }}
         routeSummary={routeSummary}
+        onEditTower={(twr) => {
+          setTowerSheetVisible(false);
+          setEditingTower(twr);
+          setSurveyCoord({ latitude: twr.latitude, longitude: twr.longitude });
+        }}
+        onDeleteTower={async (twr) => {
+          setTowerSheetVisible(false);
+          setSelectedTower(null);
+          await deleteTowerById(twr.id);
+          await refreshLines();
+          showToastHint(`Deleted Loc ${twr.locNo} — spans recalculated.`);
+        }}
       />
 
       <FaultLocatorModal
@@ -729,6 +1148,44 @@ export default function MapScreen() {
           flyTo(est.interpolatedCoord, 16.5, 750);
           showToastHint(
             `Fault span: Loc ${est.fromTower.locNo} ↔ Loc ${est.toTower.locNo}`
+          );
+        }}
+      />
+
+      <PlacesModal
+        visible={placesVisible}
+        onClose={() => setPlacesVisible(false)}
+        places={savedPlaces}
+        targetCoord={centerCoord}
+        onPlacesChanged={loadPlaces}
+        onFlyToPlace={(place) => {
+          flyTo({ latitude: place.latitude, longitude: place.longitude }, 17, 700);
+          showToastHint(`Pinned: ${place.name}`);
+        }}
+      />
+
+      <SurveyModal
+        visible={Boolean(surveyCoord) || Boolean(editingTower)}
+        onClose={() => {
+          setSurveyCoord(null);
+          setEditingTower(null);
+        }}
+        coord={surveyCoord}
+        editingTower={editingTower}
+        lines={lines}
+        activeLineId={surveyLineId}
+        onSelectActiveLine={setSurveyLineId}
+        onSaved={async (_lineId, towerId, towerName) => {
+          await refreshLines();
+          const refreshed = await getTowerById(towerId);
+          if (refreshed) {
+            setSelectedTower(refreshed);
+            flyTo({ latitude: refreshed.latitude, longitude: refreshed.longitude }, 17, 500);
+          }
+          showToastHint(
+            editingTower
+              ? `Updated ${towerName} — chainage recalculated!`
+              : `Added ${towerName} & connected line!`
           );
         }}
       />
@@ -790,6 +1247,51 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     textAlign: 'center',
   },
+  hudCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    borderRadius: 12,
+    borderWidth: 1.25,
+    elevation: 5,
+  },
+  hudCoord: {
+    fontSize: 13,
+    fontWeight: '800',
+    fontVariant: ['tabular-nums'],
+  },
+  hudSub: {
+    fontSize: 11,
+    fontWeight: '600',
+    marginTop: 1,
+  },
+  hudBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  layerStrip: {
+    flexDirection: 'row',
+    alignSelf: 'flex-end',
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 4,
+    gap: 4,
+    elevation: 6,
+  },
+  layerStripBtn: {
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 8,
+  },
+  layerStripText: {
+    fontSize: 12,
+    fontWeight: '800',
+  },
   rightControls: {
     position: 'absolute',
     right: 12,
@@ -798,10 +1300,10 @@ const styles = StyleSheet.create({
     zIndex: 20,
   },
   fab: {
-    minWidth: 58,
-    paddingHorizontal: 8,
-    paddingVertical: 7,
-    borderRadius: 14,
+    minWidth: 66,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    borderRadius: 13,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -812,7 +1314,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
   },
   fabMiniText: {
-    fontSize: 9.5,
+    fontSize: 10,
     fontWeight: '800',
     marginTop: 2,
   },
