@@ -1,0 +1,881 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import * as Location from 'expo-location';
+import { router } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { FaultLocatorModal } from '@/src/components/FaultLocatorModal';
+import { LayersSheet } from '@/src/components/LayersSheet';
+import { SearchBar } from '@/src/components/SearchBar';
+import { TowerSheet } from '@/src/components/TowerSheet';
+import {
+  MapCameraMove,
+  MapViewHandle,
+  TransmissionMap,
+} from '@/src/components/TransmissionMap';
+import { useGrid } from '@/src/context/GridContext';
+import { useTheme } from '@/src/context/ThemeContext';
+import {
+  findNearestTower,
+  getAdjacentTower,
+  getTowerById,
+  getTowersInBounds,
+  getVisiblePolygons,
+  getVisiblePolylines,
+} from '@/src/db/database';
+import {
+  FaultEstimate,
+  LatLng,
+  LinePolygon,
+  LinePolyline,
+  MapLayerType,
+  Tower,
+  TransmissionLine,
+} from '@/src/types/grid';
+import {
+  boundsCenterAndZoom,
+  cameraToViewportBounds,
+  formatDistance,
+  mergeBounds,
+} from '@/src/utils/geo';
+import { fetchRoadRoutePreview } from '@/src/utils/navigation';
+
+// Default center: Meerut / Western UP POWERGRID EHV hub
+const DEFAULT_CENTER: LatLng = { latitude: 29.085, longitude: 77.715 };
+const DEFAULT_ZOOM = 12;
+
+const MAP_TYPES: { key: MapLayerType; label: string }[] = [
+  { key: 'HYBRID', label: 'Hybrid' },
+  { key: 'SATELLITE', label: 'Sat' },
+  { key: 'TERRAIN', label: 'Terrain' },
+  { key: 'NORMAL', label: 'Map' },
+];
+
+export default function MapScreen() {
+  const { colors, cycleMode, mode } = useTheme();
+  const {
+    lines,
+    dataVersion,
+    voltageFilter,
+    setVoltageFilter,
+    layerOptions,
+    setLayerOptions,
+    pendingJump,
+    clearPendingJump,
+    refreshLines,
+    loadSampleData,
+  } = useGrid();
+
+  const mapRef = useRef<MapViewHandle | null>(null);
+  const cameraTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastCameraRef = useRef<{ center: LatLng; zoom: number; tilt: number; bearing: number }>({
+    center: DEFAULT_CENTER,
+    zoom: DEFAULT_ZOOM,
+    tilt: 0,
+    bearing: 0,
+  });
+
+  const [mapType, setMapType] = useState<MapLayerType>('HYBRID');
+  const [locationGranted, setLocationGranted] = useState(false);
+  const [userLocation, setUserLocation] = useState<LatLng | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [nearestLoading, setNearestLoading] = useState(false);
+
+  const [polylines, setPolylines] = useState<LinePolyline[]>([]);
+  const [polygons, setPolygons] = useState<LinePolygon[]>([]);
+  const [visibleTowers, setVisibleTowers] = useState<Tower[]>([]);
+
+  const [selectedTower, setSelectedTower] = useState<Tower | null>(null);
+  const [towerSheetVisible, setTowerSheetVisible] = useState(false);
+  const [layersVisible, setLayersVisible] = useState(false);
+  const [faultModalVisible, setFaultModalVisible] = useState(false);
+  const [faultEstimate, setFaultEstimate] = useState<FaultEstimate | null>(null);
+
+  const [roadRouteCoords, setRoadRouteCoords] = useState<LatLng[]>([]);
+  const [routeSummary, setRouteSummary] = useState<{
+    distanceText: string;
+    durationText: string;
+  } | null>(null);
+
+  const [cameraTelemetry, setCameraTelemetry] = useState({ zoom: DEFAULT_ZOOM, tilt: 0, bearing: 0 });
+  const [hintText, setHintText] = useState<string | null>(null);
+  const [isTilted, setIsTilted] = useState(false);
+
+  const showToastHint = useCallback((msg: string) => {
+    setHintText(msg);
+    setTimeout(() => {
+      setHintText((cur) => (cur === msg ? null : cur));
+    }, 3200);
+  }, []);
+
+  // Safely check existing location permission on mount without prompting abruptly
+  useEffect(() => {
+    (async () => {
+      try {
+        const perm = await Location.getForegroundPermissionsAsync();
+        if (perm.granted) {
+          setLocationGranted(true);
+          const pos = await Location.getLastKnownPositionAsync();
+          if (pos?.coords) {
+            setUserLocation({
+              latitude: pos.coords.latitude,
+              longitude: pos.coords.longitude,
+            });
+          }
+        }
+      } catch {
+        // Ignore gracefully
+      }
+    })();
+  }, []);
+
+  // Load visible polylines & polygons whenever lines or voltage filter change
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const [plys, pgns] = await Promise.all([
+          getVisiblePolylines(voltageFilter),
+          getVisiblePolygons(voltageFilter),
+        ]);
+        if (active) {
+          setPolylines(plys);
+          setPolygons(pgns);
+        }
+      } catch {
+        if (active) {
+          setPolylines([]);
+          setPolygons([]);
+        }
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [dataVersion, voltageFilter]);
+
+  const loadViewportTowers = useCallback(
+    async (center: LatLng, zoom: number) => {
+      // Aggressive viewport culling for smooth performance on mid-range Android phones
+      if (zoom < 8.5) {
+        // When zoomed far out, show only substations to avoid marker clutter
+        if (!layerOptions.substations) {
+          setVisibleTowers([]);
+          return;
+        }
+        const bounds = cameraToViewportBounds(center, zoom, 1.5);
+        const subs = await getTowersInBounds(bounds, {
+          voltageFilter,
+          limit: 60,
+          includeTowers: false,
+          includeSubstations: true,
+          includeCrossings: false,
+        });
+        setVisibleTowers(subs);
+        return;
+      }
+
+      const bounds = cameraToViewportBounds(center, zoom, 1.45);
+      const limit = zoom >= 14 ? 220 : zoom >= 12 ? 150 : 90;
+      const rows = await getTowersInBounds(bounds, {
+        voltageFilter,
+        limit,
+        includeTowers: layerOptions.towers,
+        includeSubstations: layerOptions.substations,
+        includeCrossings: layerOptions.crossings,
+      });
+      setVisibleTowers(rows);
+    },
+    [voltageFilter, layerOptions]
+  );
+
+  // Refresh markers when filters or lines update
+  useEffect(() => {
+    loadViewportTowers(lastCameraRef.current.center, lastCameraRef.current.zoom).catch(() => {});
+  }, [dataVersion, loadViewportTowers]);
+
+  const flyTo = useCallback(async (coord: LatLng, zoom = 16.5, duration = 700) => {
+    lastCameraRef.current = {
+      ...lastCameraRef.current,
+      center: coord,
+      zoom,
+    };
+    try {
+      await mapRef.current?.setCameraPosition({
+        coordinates: coord,
+        zoom,
+        duration,
+      });
+    } catch {
+      // Camera animation may be interrupted by rapid user interaction
+    }
+  }, []);
+
+  const fitToLine = useCallback(
+    (line: TransmissionLine) => {
+      if (!line.bounds) return;
+      const { coordinates, zoom } = boundsCenterAndZoom(line.bounds);
+      flyTo(coordinates, zoom, 750);
+    },
+    [flyTo]
+  );
+
+  const fitAllVisibleLines = useCallback(() => {
+    const merged = mergeBounds(lines.filter((l) => l.visible).map((l) => l.bounds));
+    if (!merged) return;
+    const { coordinates, zoom } = boundsCenterAndZoom(merged);
+    flyTo(coordinates, zoom, 700);
+  }, [lines, flyTo]);
+
+  // Execute cross-tab jump requests (from Lines or Patrol tab)
+  useEffect(() => {
+    if (!pendingJump) return;
+    (async () => {
+      if (pendingJump.type === 'tower' && pendingJump.towerId) {
+        const twr = await getTowerById(pendingJump.towerId);
+        if (twr) {
+          setSelectedTower(twr);
+          setTowerSheetVisible(true);
+          flyTo({ latitude: twr.latitude, longitude: twr.longitude }, pendingJump.zoom ?? 17);
+        }
+      } else if (pendingJump.type === 'line' && pendingJump.lineId) {
+        const line = lines.find((l) => l.id === pendingJump.lineId);
+        if (!line) return; // Wait until refreshed lines array includes the newly imported line
+        fitToLine(line);
+      } else if (pendingJump.type === 'coord' && pendingJump.latitude && pendingJump.longitude) {
+        flyTo(
+          { latitude: pendingJump.latitude, longitude: pendingJump.longitude },
+          pendingJump.zoom ?? 16
+        );
+      } else if (pendingJump.type === 'fault' && pendingJump.fault) {
+        setFaultEstimate(pendingJump.fault);
+        flyTo(pendingJump.fault.interpolatedCoord, 16.5);
+      }
+      clearPendingJump();
+    })();
+  }, [pendingJump, lines, fitToLine, flyTo, clearPendingJump]);
+
+  const handleCameraMove = useCallback(
+    (event: MapCameraMove) => {
+      const lat = event.coordinates?.latitude;
+      const lng = event.coordinates?.longitude;
+      if (lat === undefined || lng === undefined) return;
+      lastCameraRef.current = {
+        center: { latitude: lat, longitude: lng },
+        zoom: event.zoom,
+        tilt: event.tilt,
+        bearing: event.bearing,
+      };
+      setCameraTelemetry({
+        zoom: Math.round(event.zoom * 10) / 10,
+        tilt: Math.round(event.tilt),
+        bearing: Math.round(((event.bearing % 360) + 360) % 360),
+      });
+
+      if (cameraTimerRef.current) clearTimeout(cameraTimerRef.current);
+      cameraTimerRef.current = setTimeout(() => {
+        loadViewportTowers({ latitude: lat, longitude: lng }, event.zoom).catch(() => {});
+      }, 220);
+    },
+    [loadViewportTowers]
+  );
+
+  const ensureLocationPermission = useCallback(async (): Promise<LatLng | null> => {
+    try {
+      const perm = await Location.requestForegroundPermissionsAsync();
+      if (!perm.granted) {
+        setLocationGranted(false);
+        Alert.alert(
+          'Location Permission Needed',
+          'Allow location access in Android settings to view your live GPS position, measure distances, and find the nearest tower.'
+        );
+        return null;
+      }
+      setLocationGranted(true);
+      const pos = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      });
+      const coord = {
+        latitude: pos.coords.latitude,
+        longitude: pos.coords.longitude,
+      };
+      setUserLocation(coord);
+      return coord;
+    } catch {
+      Alert.alert(
+        'GPS Unavailable',
+        'Could not obtain a GPS fix. Make sure device location (GPS) is turned on.'
+      );
+      return null;
+    }
+  }, []);
+
+  const handleLocateMe = async () => {
+    setLocating(true);
+    try {
+      const coord = await ensureLocationPermission();
+      if (coord) {
+        await flyTo(coord, 16, 650);
+      }
+    } finally {
+      setLocating(false);
+    }
+  };
+
+  const handleNearestTower = async () => {
+    if (lines.filter((l) => l.visible).length === 0) {
+      Alert.alert('No Visible Lines', 'Import a KML/KMZ file or load sample data first.');
+      return;
+    }
+    setNearestLoading(true);
+    try {
+      const coord = userLocation || (await ensureLocationPermission());
+      if (!coord) return;
+      const hit = await findNearestTower(coord);
+      if (!hit) {
+        Alert.alert('No Towers Found', 'No visible towers are currently loaded.');
+        return;
+      }
+      setSelectedTower(hit.tower);
+      setTowerSheetVisible(true);
+      await flyTo(
+        { latitude: hit.tower.latitude, longitude: hit.tower.longitude },
+        17,
+        750
+      );
+      showToastHint(
+        `Nearest: Loc ${hit.tower.locNo} (${formatDistance(hit.distanceM)} away)`
+      );
+    } finally {
+      setNearestLoading(false);
+    }
+  };
+
+  const handleMarkerPress = useCallback(
+    async (towerId: string) => {
+      const twr = await getTowerById(towerId);
+      if (!twr) return;
+      setSelectedTower(twr);
+      setTowerSheetVisible(true);
+      flyTo({ latitude: twr.latitude, longitude: twr.longitude }, Math.max(16.5, lastCameraRef.current.zoom), 550);
+    },
+    [flyTo]
+  );
+
+  const handleSelectTowerFromSearch = useCallback(
+    async (tower: Tower) => {
+      const fresh = (await getTowerById(tower.id)) ?? tower;
+      setSelectedTower(fresh);
+      setTowerSheetVisible(true);
+      flyTo({ latitude: fresh.latitude, longitude: fresh.longitude }, 17, 750);
+    },
+    [flyTo]
+  );
+
+  const handleNavigateAdjacent = useCallback(
+    async (direction: 'prev' | 'next') => {
+      if (!selectedTower) return;
+      const adj = await getAdjacentTower(
+        selectedTower.lineId,
+        selectedTower.seqIndex,
+        direction
+      );
+      if (!adj) {
+        showToastHint(
+          direction === 'prev' ? 'At first tower (End-A).' : 'At last tower (End-B).'
+        );
+        return;
+      }
+      const fresh = (await getTowerById(adj.id)) ?? adj;
+      setSelectedTower(fresh);
+      flyTo({ latitude: fresh.latitude, longitude: fresh.longitude }, 17, 500);
+    },
+    [selectedTower, flyTo, showToastHint]
+  );
+
+  const handlePreviewRoute = useCallback(
+    async (tower: Tower) => {
+      const origin = userLocation || (await ensureLocationPermission());
+      if (!origin) return;
+      const route = await fetchRoadRoutePreview(origin, {
+        latitude: tower.latitude,
+        longitude: tower.longitude,
+      });
+      setRoadRouteCoords(route.coordinates);
+      setRouteSummary({
+        distanceText: route.distanceText,
+        durationText: route.durationText,
+      });
+      showToastHint(`Route: ${route.distanceText} · ${route.durationText}`);
+    },
+    [userLocation, ensureLocationPermission, showToastHint]
+  );
+
+  const handleLoadQuickSamples = async () => {
+    const report = await loadSampleData();
+    if (report.totalAdded > 0) {
+      showToastHint(`Loaded ${report.totalAdded} sample lines (${report.totalTowers} towers)`);
+      setTimeout(() => fitAllVisibleLines(), 400);
+    }
+  };
+
+  const visibleLineCount = useMemo(
+    () => lines.filter((l) => l.visible).length,
+    [lines]
+  );
+
+  const cycleMapType = () => {
+    const idx = MAP_TYPES.findIndex((m) => m.key === mapType);
+    const next = MAP_TYPES[(idx + 1) % MAP_TYPES.length];
+    setMapType(next.key);
+  };
+
+  return (
+    <View style={styles.root}>
+      <TransmissionMap
+        mapRef={mapRef}
+        initialCenter={DEFAULT_CENTER}
+        initialZoom={DEFAULT_ZOOM}
+        mapType={mapType}
+        locationGranted={locationGranted}
+        polylines={polylines}
+        polygons={polygons}
+        towers={visibleTowers}
+        selectedTower={selectedTower}
+        faultEstimate={faultEstimate}
+        roadRouteCoords={roadRouteCoords}
+        showPolylines={layerOptions.polylines}
+        onCameraMove={handleCameraMove}
+        onMarkerPress={handleMarkerPress}
+        onMapLoaded={() => {
+          loadViewportTowers(lastCameraRef.current.center, lastCameraRef.current.zoom).catch(
+            () => {}
+          );
+        }}
+      />
+
+      {/* Top Overlay: Search + Optional API key warning + Status Banner */}
+      <SafeAreaView
+        edges={['top', 'left', 'right']}
+        pointerEvents="box-none"
+        style={styles.topOverlay}
+      >
+        <SearchBar
+          onSelectTower={handleSelectTowerFromSearch}
+          onJumpCoord={(coord, label) => {
+            flyTo(coord, 16.5, 700);
+            showToastHint(`Moved to ${label}`);
+          }}
+          onOpenLayers={() => setLayersVisible(true)}
+          visibleLineCount={visibleLineCount}
+        />
+
+        {faultEstimate && (
+          <View
+            style={[
+              styles.faultBanner,
+              { backgroundColor: colors.danger, borderColor: '#FEF08A' },
+            ]}
+          >
+            <Ionicons name="flash" size={16} color="#FEF08A" />
+            <Text style={styles.faultBannerText} numberOfLines={1}>
+              TWFL {faultEstimate.inputDistanceKm.toFixed(2)} km: Loc{' '}
+              {faultEstimate.fromTower.locNo} ↔ {faultEstimate.toTower.locNo}
+            </Text>
+            <TouchableOpacity
+              onPress={() => setFaultEstimate(null)}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Ionicons name="close-circle" size={19} color="#FFFFFF" />
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {hintText && (
+          <View style={[styles.hintPill, { backgroundColor: colors.surfaceFloating }]}>
+            <Text style={[styles.hintText, { color: colors.text }]}>{hintText}</Text>
+          </View>
+        )}
+      </SafeAreaView>
+
+      {/* Right-side floating field controls */}
+      <View style={[styles.rightControls, { bottom: 26 }]}>
+        <TouchableOpacity
+          onPress={cycleMapType}
+          style={[
+            styles.fab,
+            { backgroundColor: colors.surfaceFloating, borderColor: colors.border },
+          ]}
+          accessibilityLabel="Switch Map Type"
+        >
+          <Ionicons name="globe-outline" size={20} color={colors.primary} />
+          <Text style={[styles.fabMiniText, { color: colors.text }]}>
+            {MAP_TYPES.find((m) => m.key === mapType)?.label}
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          onPress={async () => {
+            const nextPitch = isTilted ? 0 : 55;
+            setIsTilted(!isTilted);
+            await mapRef.current?.setCameraPosition({
+              coordinates: lastCameraRef.current.center,
+              zoom: lastCameraRef.current.zoom,
+              pitch: nextPitch,
+              duration: 500,
+            });
+          }}
+          style={[
+            styles.fab,
+            {
+              backgroundColor: isTilted ? colors.primary : colors.surfaceFloating,
+              borderColor: colors.border,
+            },
+          ]}
+          accessibilityLabel="Toggle 3D Tilt"
+        >
+          <Ionicons
+            name="cube-outline"
+            size={20}
+            color={isTilted ? colors.primaryText : colors.text}
+          />
+          <Text
+            style={[
+              styles.fabMiniText,
+              { color: isTilted ? colors.primaryText : colors.textMuted },
+            ]}
+          >
+            {isTilted ? '3D 55°' : '2D 0°'}
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          onPress={async () => {
+            await mapRef.current?.setCameraPosition({
+              coordinates: lastCameraRef.current.center,
+              zoom: lastCameraRef.current.zoom,
+              bearing: 0,
+              duration: 450,
+            });
+            showToastHint('Compass reset to North (0°)');
+          }}
+          style={[
+            styles.fab,
+            { backgroundColor: colors.surfaceFloating, borderColor: colors.border },
+          ]}
+          accessibilityLabel="Reset North"
+        >
+          <Ionicons name="compass-outline" size={20} color={colors.text} />
+          <Text style={[styles.fabMiniText, { color: colors.textMuted }]}>
+            {cameraTelemetry.bearing}° N
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          onPress={cycleMode}
+          style={[
+            styles.fabIconOnly,
+            { backgroundColor: colors.surfaceFloating, borderColor: colors.border },
+          ]}
+          accessibilityLabel="Toggle Light/Dark Theme"
+        >
+          <Ionicons
+            name={
+              mode === 'dark' ? 'moon' : mode === 'light' ? 'sunny' : 'contrast-outline'
+            }
+            size={20}
+            color={colors.text}
+          />
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          onPress={() => setFaultModalVisible(true)}
+          style={[styles.fabIconOnly, { backgroundColor: '#DC2626', borderColor: '#FCA5A5' }]}
+          accessibilityLabel="Fault Locator TWFL"
+        >
+          <Ionicons name="flash" size={21} color="#FFFFFF" />
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          onPress={handleNearestTower}
+          disabled={nearestLoading}
+          style={[
+            styles.fabIconOnly,
+            { backgroundColor: colors.surfaceFloating, borderColor: colors.border },
+          ]}
+          accessibilityLabel="Find Nearest Tower"
+        >
+          {nearestLoading ? (
+            <ActivityIndicator size="small" color={colors.primary} />
+          ) : (
+            <Ionicons name="pin" size={21} color="#059669" />
+          )}
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          onPress={handleLocateMe}
+          disabled={locating}
+          style={[
+            styles.fabIconOnly,
+            {
+              backgroundColor: locationGranted ? colors.primary : colors.surfaceFloating,
+              borderColor: colors.border,
+            },
+          ]}
+          accessibilityLabel="My Live Location"
+        >
+          {locating ? (
+            <ActivityIndicator
+              size="small"
+              color={locationGranted ? colors.primaryText : colors.primary}
+            />
+          ) : (
+            <Ionicons
+              name="locate"
+              size={22}
+              color={locationGranted ? colors.primaryText : colors.text}
+            />
+          )}
+        </TouchableOpacity>
+      </View>
+
+      {/* Left-side quick fit / empty-state action */}
+      <View style={[styles.leftBottom, { bottom: 26 }]}>
+        {lines.length === 0 ? (
+          <View
+            style={[
+              styles.onboardingCard,
+              { backgroundColor: colors.surfaceFloating, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[styles.onbTitle, { color: colors.text }]}>No Lines Loaded</Text>
+            <Text style={[styles.onbSub, { color: colors.textSecondary }]}>
+              Load 2 Indian EHV sample lines or bulk import 15+ .kml / .kmz files offline.
+            </Text>
+            <View style={styles.onbBtns}>
+              <TouchableOpacity
+                onPress={handleLoadQuickSamples}
+                style={[styles.onbBtn, { backgroundColor: colors.primary }]}
+              >
+                <Text style={[styles.onbBtnText, { color: colors.primaryText }]}>
+                  Load Samples
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => router.push('/(tabs)/lines')}
+                style={[styles.onbBtn, { backgroundColor: colors.surfaceAlt }]}
+              >
+                <Text style={[styles.onbBtnText, { color: colors.text }]}>Import KML</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        ) : (
+          <TouchableOpacity
+            onPress={fitAllVisibleLines}
+            style={[
+              styles.fitAllBtn,
+              { backgroundColor: colors.surfaceFloating, borderColor: colors.border },
+            ]}
+          >
+            <Ionicons name="scan" size={17} color={colors.primary} />
+            <Text style={[styles.fitAllText, { color: colors.text }]}>
+              Fit ({visibleLineCount})
+            </Text>
+          </TouchableOpacity>
+        )}
+      </View>
+
+      <LayersSheet
+        visible={layersVisible}
+        onClose={() => setLayersVisible(false)}
+        lines={lines}
+        voltageFilter={voltageFilter}
+        onVoltageFilterChange={setVoltageFilter}
+        layerOptions={layerOptions}
+        onLayerOptionsChange={setLayerOptions}
+        onFitToLine={fitToLine}
+        onRefresh={refreshLines}
+      />
+
+      <TowerSheet
+        tower={selectedTower}
+        visible={towerSheetVisible}
+        userLocation={userLocation}
+        onClose={() => setTowerSheetVisible(false)}
+        onNavigateAdjacent={handleNavigateAdjacent}
+        onPreviewRoute={handlePreviewRoute}
+        hasActiveRoute={roadRouteCoords.length > 0}
+        onClearRoute={() => {
+          setRoadRouteCoords([]);
+          setRouteSummary(null);
+        }}
+        routeSummary={routeSummary}
+      />
+
+      <FaultLocatorModal
+        visible={faultModalVisible}
+        onClose={() => setFaultModalVisible(false)}
+        lines={lines}
+        onShowFaultOnMap={(est) => {
+          setFaultEstimate(est);
+          flyTo(est.interpolatedCoord, 16.5, 750);
+          showToastHint(
+            `Fault span: Loc ${est.fromTower.locNo} ↔ Loc ${est.toTower.locNo}`
+          );
+        }}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+  },
+  topOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 12,
+    right: 12,
+    paddingTop: 8,
+    gap: 7,
+    zIndex: 30,
+  },
+  warnBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  warnBannerText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  faultBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  faultBannerText: {
+    flex: 1,
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  hintPill: {
+    alignSelf: 'center',
+    paddingHorizontal: 13,
+    paddingVertical: 7,
+    borderRadius: 18,
+    elevation: 4,
+  },
+  hintText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  rightControls: {
+    position: 'absolute',
+    right: 12,
+    alignItems: 'flex-end',
+    gap: 9,
+    zIndex: 20,
+  },
+  fab: {
+    minWidth: 58,
+    paddingHorizontal: 8,
+    paddingVertical: 7,
+    borderRadius: 14,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 5,
+    shadowColor: '#000',
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+  },
+  fabMiniText: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    marginTop: 2,
+  },
+  fabIconOnly: {
+    width: 48,
+    height: 48,
+    borderRadius: 14,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 5,
+    shadowColor: '#000',
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+  },
+  leftBottom: {
+    position: 'absolute',
+    left: 12,
+    maxWidth: '72%',
+    zIndex: 20,
+  },
+  fitAllBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 13,
+    height: 42,
+    borderRadius: 12,
+    borderWidth: 1,
+    elevation: 4,
+  },
+  fitAllText: {
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  onboardingCard: {
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 13,
+    elevation: 5,
+  },
+  onbTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  onbSub: {
+    fontSize: 12,
+    marginTop: 3,
+    lineHeight: 17,
+  },
+  onbBtns: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 10,
+  },
+  onbBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 9,
+  },
+  onbBtnText: {
+    fontSize: 12.5,
+    fontWeight: '800',
+  },
+});

@@ -6,7 +6,8 @@ import { formatDD, formatDMS } from '@/src/utils/geo';
 
 /**
  * Launch turn-by-turn navigation in Google Maps on Android using the native
- * `google.navigation:` intent with HTTPS Google Maps directions fallback.
+ * free `google.navigation:` intent with HTTPS Google Maps directions fallback.
+ * (No API key or billing required.)
  */
 export async function launchGoogleMapsNavigation(
   latitude: number,
@@ -25,11 +26,6 @@ export async function launchGoogleMapsNavigation(
         await Linking.openURL(navUrl);
         return;
       }
-    }
-    const canOpenWeb = await Linking.canOpenURL(webFallback);
-    if (canOpenWeb) {
-      await Linking.openURL(webFallback);
-      return;
     }
     await Linking.openURL(webFallback);
   } catch {
@@ -105,75 +101,47 @@ export interface RoadRoutePreview {
   durationText: string;
 }
 
-function decodePolyline(encoded: string): LatLng[] {
-  const coords: LatLng[] = [];
-  let index = 0;
-  let lat = 0;
-  let lng = 0;
-
-  while (index < encoded.length) {
-    let shift = 0;
-    let result = 0;
-    let byte: number;
-    do {
-      byte = encoded.charCodeAt(index++) - 63;
-      result |= (byte & 0x1f) << shift;
-      shift += 5;
-    } while (byte >= 0x20);
-    lat += result & 1 ? ~(result >> 1) : result >> 1;
-
-    shift = 0;
-    result = 0;
-    do {
-      byte = encoded.charCodeAt(index++) - 63;
-      result |= (byte & 0x1f) << shift;
-      shift += 5;
-    } while (byte >= 0x20);
-    lng += result & 1 ? ~(result >> 1) : result >> 1;
-
-    coords.push({ latitude: lat / 1e5, longitude: lng / 1e5 });
-  }
-  return coords;
+function formatDuration(seconds: number): string {
+  const mins = Math.round(seconds / 60);
+  if (mins < 60) return `${mins} min`;
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return m > 0 ? `${h} hr ${m} min` : `${h} hr`;
 }
 
 /**
- * Optional in-app driving route preview using Google Directions API.
- * Strictly opt-in (only invoked when user taps "Preview Route").
- * Sends only user origin & target destination lat/lng, never line files.
+ * 100% FREE in-app driving route preview using public OSRM routing
+ * (no API key, no credit card). Sends only origin/destination coordinates
+ * when user explicitly taps "Road Route".
  */
 export async function fetchRoadRoutePreview(
   origin: LatLng,
   destination: LatLng
 ): Promise<RoadRoutePreview> {
-  const apiKey = process.env.EXPO_PUBLIC_GOOGLE_DIRECTIONS_API_KEY?.trim();
-  if (!apiKey) {
-    throw new Error(
-      'Road route preview requires EXPO_PUBLIC_GOOGLE_DIRECTIONS_API_KEY in .env. You can still use "Navigate in Google Maps" directly.'
-    );
-  }
   const url =
-    `https://maps.googleapis.com/maps/api/directions/json` +
-    `?origin=${origin.latitude.toFixed(6)},${origin.longitude.toFixed(6)}` +
-    `&destination=${destination.latitude.toFixed(6)},${destination.longitude.toFixed(6)}` +
-    `&mode=driving&key=${encodeURIComponent(apiKey)}`;
+    `https://router.project-osrm.org/route/v1/driving/` +
+    `${origin.longitude.toFixed(6)},${origin.latitude.toFixed(6)};` +
+    `${destination.longitude.toFixed(6)},${destination.latitude.toFixed(6)}` +
+    `?overview=full&geometries=geojson`;
 
   const res = await fetch(url);
   if (!res.ok) {
-    throw new Error(`Directions request failed (HTTP ${res.status}).`);
+    throw new Error(`Free routing service returned HTTP ${res.status}.`);
   }
   const data = await res.json();
-  if (data.status !== 'OK' || !data.routes?.length) {
-    throw new Error(data.error_message || `No road route found (${data.status}).`);
+  if (data.code !== 'Ok' || !data.routes?.length) {
+    throw new Error('No road route found between your GPS position and this tower.');
   }
   const route = data.routes[0];
-  const leg = route.legs?.[0];
-  const encoded = route.overview_polyline?.points;
-  if (!encoded) {
+  const rawCoords: [number, number][] = route.geometry?.coordinates || [];
+  if (rawCoords.length < 2) {
     throw new Error('Route geometry missing in response.');
   }
+
+  const distKm = (route.distance || 0) / 1000;
   return {
-    coordinates: decodePolyline(encoded),
-    distanceText: leg?.distance?.text || '—',
-    durationText: leg?.duration?.text || '—',
+    coordinates: rawCoords.map(([lng, lat]) => ({ latitude: lat, longitude: lng })),
+    distanceText: distKm < 1 ? `${Math.round(route.distance || 0)} m` : `${distKm.toFixed(1)} km`,
+    durationText: formatDuration(route.duration || 0),
   };
 }

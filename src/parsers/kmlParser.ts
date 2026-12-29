@@ -109,7 +109,7 @@ export function detectVoltage(text: string): {
   voltageClass: VoltageClass;
   voltageLabel: string;
 } {
-  const upper = text.toUpperCase();
+  const upper = text.replace(/[_.-]+/g, ' ').toUpperCase();
   if (/(\+?\s*\/?-?\s*800\s*KV|±\s*800|800\s*KV\s*HVDC|HVDC.*800)/.test(upper)) {
     return { voltageClass: 'HVDC', voltageLabel: '±800kV HVDC' };
   }
@@ -119,32 +119,32 @@ export function detectVoltage(text: string): {
   if (/\bHVDC\b/.test(upper)) {
     return { voltageClass: 'HVDC', voltageLabel: 'HVDC' };
   }
-  if (/\b765\s*KV\b|\b765KV\b/.test(upper)) {
+  if (/\b765\s*KV\b/.test(upper)) {
     return { voltageClass: '765kV', voltageLabel: '765kV' };
   }
-  if (/\b400\s*KV\b|\b400KV\b/.test(upper)) {
+  if (/\b400\s*KV\b/.test(upper)) {
     return { voltageClass: '400kV', voltageLabel: '400kV' };
   }
-  if (/\b220\s*KV\b|\b220KV\b/.test(upper)) {
+  if (/\b220\s*KV\b/.test(upper)) {
     return { voltageClass: '220kV', voltageLabel: '220kV' };
   }
-  if (/\b132\s*KV\b|\b132KV\b/.test(upper)) {
+  if (/\b132\s*KV\b/.test(upper)) {
     return { voltageClass: '132kV', voltageLabel: '132kV' };
   }
   return { voltageClass: 'OTHER', voltageLabel: 'EHV' };
 }
 
 export function detectCircuitType(text: string, voltageClass: VoltageClass): CircuitType {
-  const upper = text.toUpperCase();
+  const upper = text.replace(/[_]+/g, ' ').toUpperCase();
   if (/\bLILO\b/.test(upper)) return 'LILO';
   if (voltageClass === 'HVDC' || /\bHVDC\b|\bBIPOLE\b/.test(upper)) return 'HVDC';
   if (/\bM\/C\b|\bMULTI[\s-]*CKT\b|\bMULTI[\s-]*CIRCUIT\b|\bQUAD\s*CKT\b/.test(upper)) {
     return 'M/C';
   }
-  if (/\bD\/C\b|\bDC\b(?=\s|$|-|_)|\bDOUBLE[\s-]*CKT\b|\bDOUBLE[\s-]*CIRCUIT\b|\bD-C\b/.test(upper)) {
+  if (/\bD\/C\b|\bDC\b(?=\s|$|-)|\bDOUBLE[\s-]*CKT\b|\bDOUBLE[\s-]*CIRCUIT\b|\bD-C\b/.test(upper)) {
     return 'D/C';
   }
-  if (/\bS\/C\b|\bSC\b(?=\s|$|-|_)|\bSINGLE[\s-]*CKT\b|\bSINGLE[\s-]*CIRCUIT\b|\bS-C\b/.test(upper)) {
+  if (/\bS\/C\b|\bSC\b(?=\s|$|-)|\bSINGLE[\s-]*CKT\b|\bSINGLE[\s-]*CIRCUIT\b|\bS-C\b/.test(upper)) {
     return 'S/C';
   }
   return 'UNKNOWN';
@@ -267,6 +267,15 @@ function getFirstDescendant(parent: any, tagName: string): any | null {
   if (!parent?.getElementsByTagName) return null;
   const list = parent.getElementsByTagName(tagName);
   if (list && list.length > 0) return list[0];
+  // Fallback for namespace-prefixed KML tags (e.g. <kml:Placemark>, <ns0:Point>)
+  const targetLower = tagName.toLowerCase();
+  const all = parent.getElementsByTagName('*');
+  for (let i = 0; i < all.length; i++) {
+    const el = all[i];
+    if ((el.localName || el.nodeName || '').toLowerCase() === targetLower) {
+      return el;
+    }
+  }
   return null;
 }
 
@@ -274,8 +283,19 @@ function getAllDescendants(parent: any, tagName: string): any[] {
   const out: any[] = [];
   if (!parent?.getElementsByTagName) return out;
   const list = parent.getElementsByTagName(tagName);
-  for (let i = 0; i < list.length; i++) {
-    out.push(list[i]);
+  if (list && list.length > 0) {
+    for (let i = 0; i < list.length; i++) {
+      out.push(list[i]);
+    }
+    return out;
+  }
+  const targetLower = tagName.toLowerCase();
+  const all = parent.getElementsByTagName('*');
+  for (let i = 0; i < all.length; i++) {
+    const el = all[i];
+    if ((el.localName || el.nodeName || '').toLowerCase() === targetLower) {
+      out.push(el);
+    }
   }
   return out;
 }
@@ -293,7 +313,9 @@ export function parseCoordinateTuples(raw: string): {
   let skipped = 0;
   if (!raw) return { coords, altitudes, skipped };
 
-  const tokens = raw.trim().split(/\s+/);
+  // Handle Google Earth / survey exports that insert spaces after commas: "77.1, 29.1, 220"
+  const normalized = raw.replace(/,\s+/g, ',').replace(/\s+,/g, ',').trim();
+  const tokens = normalized.split(/\s+/);
   for (const token of tokens) {
     if (!token) continue;
     const parts = token.split(',');

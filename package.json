@@ -5,12 +5,15 @@
   "main": "expo-router/entry",
   "scripts": {
     "start": "expo start --dev-client",
+    "start:go": "expo start --go",
     "android": "expo run:android",
     "typecheck": "tsc --noEmit",
-    "test:parser": "node --experimental-strip-types scripts/test-parser.mjs"
+    "test:parser": "node scripts/test-parser.mjs"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",
+    "@maplibre/maplibre-react-native": "^11.5.2",
+    "@types/geojson": "^7946.0.16",
     "@xmldom/xmldom": "^0.8.10",
     "expo": "~58.1.5",
     "expo-clipboard": "~58.0.4",
@@ -22,7 +25,6 @@
     "expo-image": "~58.0.19",
     "expo-linking": "~58.0.18",
     "expo-location": "~58.0.24",
-    "expo-maps": "~58.0.11",
     "expo-router": "~58.1.2",
     "expo-sqlite": "~58.0.20",
     "expo-status-bar": "~58.0.6",
@@ -34,6 +36,7 @@
     "react-native-screens": "~4.31.0"
   },
   "devDependencies": {
-    "typescript": "~5.9.2"
+    "@types/react": "~19.3.0",
+    "typescript": "~6.0.3"
   }
 }
