@@ -205,7 +205,13 @@ async function run() {
   assert.ok(sqM > 9000 && sqM < 13000);
   assert.ok(formatArea(sqM).includes('ha') || formatArea(sqM).includes('m²'));
 
-  console.log('ALL PARSER, NATURAL SORT, GEO, KMZ, AND TWFL TESTS PASSED!');
+  // 12. Extra EHV voltage/circuit edge cases & graceful error handling
+  assert.equal(detectVoltage('±500kV_HVDC_Bipole').voltageLabel, '±500kV HVDC');
+  assert.equal(detectCircuitType('400kV_M/C_Corridor', '400kV'), 'M/C');
+  assert.throws(() => parseKmlString('', 'empty.kml'));
+  assert.throws(() => parseKmlString('<html><body>Not KML</body></html>', 'bad.kml'));
+
+  console.log('ALL 12 PARSER, NATURAL SORT, GEO, KMZ, ERROR-HANDLING & TWFL TESTS PASSED!');
 }
 
 run().catch((err) => {

@@ -1073,97 +1073,37 @@ export async function addSurveyTowerToLine(input: {
   if (input.foundationType) attrs.push({ key: 'Foundation', value: input.foundationType });
   if (input.crossings) attrs.push({ key: 'Crossings', value: input.crossings });
 
-  await db.withTransactionAsync(async () => {
-    if (prev && spanM !== null) {
-      await db.runAsync(`UPDATE towers SET span_next_m = ? WHERE id = ?`, [spanM, prev.id]);
-    }
+  await db.runAsync(
+    `INSERT INTO towers (
+      id, line_id, seq_index, name, loc_no, loc_normalized, name_lower,
+      folder, category, latitude, longitude, elevation_m,
+      tower_type, extension, span_prev_m, span_next_m, cumulative_km,
+      deviation_angle, foundation_type, crossings, substation_end,
+      description_clean, attributes_json
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'Self Survey', ?, ?, ?, ?, ?, ?, ?, NULL, ?, '', ?, ?, '', '', ?)`,
+    [
+      towerId,
+      input.lineId,
+      seqIndex,
+      displayName,
+      cleanLoc,
+      normalizeTowerKey(cleanLoc),
+      `${displayName} ${cleanLoc}`.toLowerCase(),
+      input.category || 'tower',
+      input.latitude,
+      input.longitude,
+      input.elevationM ?? null,
+      input.towerType || '',
+      input.extension || '',
+      spanM,
+      cumulativeKm,
+      input.foundationType || '',
+      input.crossings || '',
+      JSON.stringify(attrs),
+    ]
+  );
 
-    await db.runAsync(
-      `INSERT INTO towers (
-        id, line_id, seq_index, name, loc_no, loc_normalized, name_lower,
-        folder, category, latitude, longitude, elevation_m,
-        tower_type, extension, span_prev_m, span_next_m, cumulative_km,
-        deviation_angle, foundation_type, crossings, substation_end,
-        description_clean, attributes_json
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, 'Self Survey', ?, ?, ?, ?, ?, ?, ?, NULL, ?, '', ?, ?, '', '', ?)`,
-      [
-        towerId,
-        input.lineId,
-        seqIndex,
-        displayName,
-        cleanLoc,
-        normalizeTowerKey(cleanLoc),
-        `${displayName} ${cleanLoc}`.toLowerCase(),
-        input.category || 'tower',
-        input.latitude,
-        input.longitude,
-        input.elevationM ?? null,
-        input.towerType || '',
-        input.extension || '',
-        spanM,
-        cumulativeKm,
-        input.foundationType || '',
-        input.crossings || '',
-        JSON.stringify(attrs),
-      ]
-    );
-
-    // Rebuild corridor polyline & bounds
-    const allCoords = [
-      ...existing.map((t) => ({ latitude: t.latitude, longitude: t.longitude })),
-      { latitude: input.latitude, longitude: input.longitude },
-    ];
-    const lineRow = await db.getFirstAsync<{ color: string; name: string }>(
-      `SELECT color, name FROM lines WHERE id = ?`,
-      [input.lineId]
-    );
-    const minLat = Math.min(...allCoords.map((c) => c.latitude));
-    const maxLat = Math.max(...allCoords.map((c) => c.latitude));
-    const minLng = Math.min(...allCoords.map((c) => c.longitude));
-    const maxLng = Math.max(...allCoords.map((c) => c.longitude));
-
-    let plyCount = 0;
-    if (allCoords.length >= 2) {
-      plyCount = 1;
-      await db.runAsync(`DELETE FROM polylines WHERE line_id = ? AND is_fallback = 1`, [
-        input.lineId,
-      ]);
-      await db.runAsync(
-        `INSERT INTO polylines (
-          id, line_id, name, folder, color, width, is_fallback, coords_json, length_km
-        ) VALUES (?, ?, ?, 'Self Survey', ?, 4, 1, ?, ?)`,
-        [
-          `${input.lineId}_ply_srv`,
-          input.lineId,
-          `${lineRow?.name || 'Survey Line'} Path`,
-          lineRow?.color || '#0284C7',
-          JSON.stringify(allCoords),
-          cumulativeKm,
-        ]
-      );
-    }
-
-    await db.runAsync(
-      `UPDATE lines SET
-        tower_count = ?,
-        polyline_count = MAX(polyline_count, ?),
-        total_length_km = ?,
-        min_lat = ?, max_lat = ?, min_lng = ?, max_lng = ?,
-        updated_at = ?
-      WHERE id = ?`,
-      [
-        allCoords.length,
-        plyCount,
-        Number(cumulativeKm.toFixed(2)),
-        minLat,
-        maxLat,
-        minLng,
-        maxLng,
-        Date.now(),
-        input.lineId,
-      ]
-    );
-  });
+  await recomputeLineGeometryAndChainage(input.lineId);
 
   const saved = await getTowerById(towerId);
   return saved!;

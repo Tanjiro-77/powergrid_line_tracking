@@ -235,19 +235,31 @@ function NativeMapLibreMap({
       seen.add(t.id);
       const isSelected = selectedTower?.id === t.id;
       const isSub = t.category === 'substation';
+      const isCrossing = t.category === 'crossing';
+      const isAngle = t.category === 'angle_point';
+      const markerColor = isSelected
+        ? '#0EA5E9'
+        : isCrossing
+          ? '#D97706'
+          : isSub
+            ? '#0F172A'
+            : t.lineColor || '#0284C7';
       features.push({
         type: 'Feature',
         id: t.id,
         properties: {
           id: t.id,
+          category: t.category || 'tower',
           locNo:
-            t.category === 'substation'
+            isSub
               ? t.name
-              : `Loc ${t.locNo || t.name}${t.towerType ? ` (${t.towerType.split(' ')[0]})` : ''}`,
-          color: isSelected ? '#0EA5E9' : t.lineColor || '#0284C7',
-          strokeColor: isSelected ? '#FDE047' : '#FFFFFF',
-          radius: isSelected ? 10 : isSub ? 8 : 6.5,
-          strokeWidth: isSelected ? 3.5 : 2,
+              : isCrossing
+                ? `⚠ ${t.crossings || t.name}`
+                : `Loc ${t.locNo || t.name}${t.towerType ? ` (${t.towerType.split(' ')[0]})` : ''}`,
+          color: markerColor,
+          strokeColor: isSelected ? '#FDE047' : isAngle ? '#E9D5FF' : '#FFFFFF',
+          radius: isSelected ? 11 : isSub ? 9.5 : isCrossing ? 8.5 : isAngle ? 8 : 6.5,
+          strokeWidth: isSelected ? 3.5 : isSub || isAngle ? 3 : 2,
           isSelected: isSelected ? 1 : 0,
           isSub: isSub ? 1 : 0,
         },
@@ -393,9 +405,18 @@ function NativeMapLibreMap({
         const vs = e?.nativeEvent;
         if (!vs?.center) return;
         const [lng, lat] = vs.center;
-        const bounds = vs.bounds;
-        const latDelta = bounds ? Math.abs(bounds[3] - bounds[1]) : 0.05;
-        const lngDelta = bounds ? Math.abs(bounds[2] - bounds[0]) : 0.05;
+        const b = vs.bounds;
+        let latDelta = 0.05;
+        let lngDelta = 0.05;
+        if (Array.isArray(b)) {
+          if (b.length === 4 && typeof b[0] === 'number') {
+            lngDelta = Math.abs(b[2] - b[0]);
+            latDelta = Math.abs(b[3] - b[1]);
+          } else if (b.length === 2 && Array.isArray(b[0]) && Array.isArray(b[1])) {
+            lngDelta = Math.abs(b[1][0] - b[0][0]);
+            latDelta = Math.abs(b[1][1] - b[0][1]);
+          }
+        }
         lastStateRef.current = {
           center: [lng, lat],
           zoom: vs.zoom ?? lastStateRef.current.zoom,

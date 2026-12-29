@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -159,7 +159,7 @@ export function SurveyModal({
     setEarthingType('');
     setApproachNote('');
     setNotes('');
-  }, [visible, editingTower, coord, lines.length, activeLineId]);
+  }, [visible, editingTower?.id, coord?.latitude, coord?.longitude]);
 
   if (!visible) return null;
 

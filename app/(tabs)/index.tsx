@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -530,12 +530,6 @@ export default function MapScreen() {
     () => lines.filter((l) => l.visible).length,
     [lines]
   );
-
-  const cycleMapType = () => {
-    const idx = MAP_TYPES.findIndex((m) => m.key === mapType);
-    const next = MAP_TYPES[(idx + 1) % MAP_TYPES.length];
-    setMapType(next.key);
-  };
 
   return (
     <View style={styles.root}>

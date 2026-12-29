@@ -151,7 +151,7 @@ async function buildLineFolderXml(lineId: string): Promise<string | null> {
         <IconStyle>
           <color>${lineColorKml}</color>
           <scale>1.0</scale>
-          <Icon><href>http://maps.google.com/mapfiles/kml/shapes/placemark_circle.png</href></Icon>
+          <Icon><href>https://maps.google.com/mapfiles/kml/shapes/placemark_circle.png</href></Icon>
         </IconStyle>
         <LabelStyle><color>ffffffff</color><scale>0.95</scale></LabelStyle>
       </Style>
@@ -159,7 +159,7 @@ async function buildLineFolderXml(lineId: string): Promise<string | null> {
         <IconStyle>
           <color>ff00ffff</color>
           <scale>1.25</scale>
-          <Icon><href>http://maps.google.com/mapfiles/kml/shapes/square.png</href></Icon>
+          <Icon><href>https://maps.google.com/mapfiles/kml/shapes/square.png</href></Icon>
         </IconStyle>
         <LabelStyle><color>ff00ffff</color><scale>1.05</scale></LabelStyle>
       </Style>
