@@ -9,6 +9,13 @@ export interface ThemePalette {
   surfaceAlt: string;
   surfaceFloating: string;
   border: string;
+  separator: string;
+  glassFill: string;
+  glassFillStrong: string;
+  glassRim: string;
+  glassRimTop: string;
+  glassOuter: string;
+  glassTrack: string;
   text: string;
   textSecondary: string;
   textMuted: string;
@@ -28,42 +35,64 @@ export interface ThemePalette {
   overlay: string;
 }
 
+/**
+ * Authentic Apple iOS 26 Grouped / Liquid Glass Light Palette.
+ * High contrast for bright outdoor substation & field sunlight.
+ */
 export const LIGHT_THEME: ThemePalette = {
   isDark: false,
-  bg: '#EFF2F6',
-  surface: 'rgba(255, 255, 255, 0.86)',
-  surfaceAlt: 'rgba(229, 234, 241, 0.88)',
+  bg: '#F2F2F7',
+  surface: '#FFFFFF',
+  surfaceAlt: 'rgba(118, 118, 128, 0.12)',
   surfaceFloating: 'rgba(255, 255, 255, 0.88)',
-  border: 'rgba(255, 255, 255, 0.92)',
-  text: '#0B0F17',
-  textSecondary: '#3C4657',
-  textMuted: '#687385',
+  border: 'rgba(60, 60, 67, 0.14)',
+  separator: 'rgba(60, 60, 67, 0.16)',
+  glassFill: 'rgba(255, 255, 255, 0.82)',
+  glassFillStrong: 'rgba(255, 255, 255, 0.94)',
+  glassRim: 'rgba(255, 255, 255, 0.92)',
+  glassRimTop: 'rgba(255, 255, 255, 1)',
+  glassOuter: 'rgba(0, 0, 0, 0.08)',
+  glassTrack: 'rgba(118, 118, 128, 0.14)',
+  text: '#000000',
+  textSecondary: '#2C2C30',
+  textMuted: '#515155',
   primary: '#007AFF',
   primaryText: '#FFFFFF',
-  danger: '#FF3B30',
+  danger: '#D70015',
   dangerSoft: 'rgba(255, 59, 48, 0.12)',
-  success: '#34C759',
-  successSoft: 'rgba(52, 199, 89, 0.13)',
-  warning: '#FF9500',
-  warningSoft: 'rgba(255, 149, 0, 0.14)',
+  success: '#1D7D35',
+  successSoft: 'rgba(52, 199, 89, 0.14)',
+  warning: '#B25000',
+  warningSoft: 'rgba(255, 149, 0, 0.15)',
   info: '#007AFF',
   infoSoft: 'rgba(0, 122, 255, 0.12)',
-  badgeBg: 'rgba(229, 234, 241, 0.90)',
-  shadow: '#0B0F17',
+  badgeBg: 'rgba(118, 118, 128, 0.12)',
+  shadow: '#000000',
   tabBar: 'rgba(255, 255, 255, 0.92)',
-  overlay: 'rgba(11, 15, 23, 0.44)',
+  overlay: 'rgba(0, 0, 0, 0.36)',
 };
 
+/**
+ * Authentic Apple iOS 26 OLED / Smoked Liquid Glass Dark Palette.
+ * Pitch OLED canvas with specular-rimmed charcoal glass layers.
+ */
 export const DARK_THEME: ThemePalette = {
   isDark: true,
-  bg: '#080B10',
-  surface: 'rgba(22, 27, 36, 0.86)',
-  surfaceAlt: 'rgba(34, 41, 54, 0.88)',
-  surfaceFloating: 'rgba(20, 25, 34, 0.88)',
-  border: 'rgba(255, 255, 255, 0.13)',
-  text: '#F5F7FA',
-  textSecondary: '#C7CFDC',
-  textMuted: '#8B96A8',
+  bg: '#000000',
+  surface: '#1C1C1E',
+  surfaceAlt: 'rgba(118, 118, 128, 0.24)',
+  surfaceFloating: 'rgba(28, 28, 30, 0.84)',
+  border: 'rgba(255, 255, 255, 0.12)',
+  separator: 'rgba(84, 84, 88, 0.52)',
+  glassFill: 'rgba(28, 28, 30, 0.82)',
+  glassFillStrong: 'rgba(28, 28, 30, 0.94)',
+  glassRim: 'rgba(255, 255, 255, 0.14)',
+  glassRimTop: 'rgba(255, 255, 255, 0.24)',
+  glassOuter: 'rgba(255, 255, 255, 0.08)',
+  glassTrack: 'rgba(118, 118, 128, 0.28)',
+  text: '#FFFFFF',
+  textSecondary: 'rgba(235, 235, 245, 0.88)',
+  textMuted: 'rgba(235, 235, 245, 0.70)',
   primary: '#0A84FF',
   primaryText: '#FFFFFF',
   danger: '#FF453A',
@@ -74,9 +103,9 @@ export const DARK_THEME: ThemePalette = {
   warningSoft: 'rgba(255, 159, 10, 0.20)',
   info: '#0A84FF',
   infoSoft: 'rgba(10, 132, 255, 0.18)',
-  badgeBg: 'rgba(34, 41, 54, 0.90)',
+  badgeBg: 'rgba(118, 118, 128, 0.24)',
   shadow: '#000000',
-  tabBar: 'rgba(16, 20, 28, 0.94)',
+  tabBar: 'rgba(22, 22, 24, 0.94)',
   overlay: 'rgba(0, 0, 0, 0.62)',
 };
 
@@ -85,12 +114,12 @@ export const DARK_THEME: ThemePalette = {
  * lines at the same voltage remain visually separable on satellite imagery.
  */
 export const VOLTAGE_COLOR_PALETTES: Record<VoltageClass, string[]> = {
-  HVDC: ['#A855F7', '#D946EF', '#9333EA', '#E879F9', '#C026D3', '#7E22CE'],
-  '765kV': ['#EF4444', '#F43F5E', '#DC2626', '#FB7185', '#E11D48', '#B91C1C'],
-  '400kV': ['#0EA5E9', '#3B82F6', '#06B6D4', '#38BDF8', '#2563EB', '#0284C7'],
-  '220kV': ['#10B981', '#22C55E', '#14B8A6', '#34D399', '#16A34A', '#059669'],
-  '132kV': ['#F59E0B', '#F97316', '#EAB308', '#FB923C', '#D97706', '#EA580C'],
-  OTHER: ['#64748B', '#94A3B8', '#0F766E', '#6366F1', '#8B5CF6', '#EC4899'],
+  HVDC: ['#AF52DE', '#BF5AF2', '#9333EA', '#DA8FFF', '#C026D3', '#7E22CE'],
+  '765kV': ['#FF3B30', '#FF453A', '#E11D48', '#FF6961', '#DC2626', '#B91C1C'],
+  '400kV': ['#0A84FF', '#007AFF', '#32ADE6', '#5AC8FA', '#2563EB', '#0284C7'],
+  '220kV': ['#30D158', '#34C759', '#00C7BE', '#10B981', '#16A34A', '#059669'],
+  '132kV': ['#FF9F0A', '#FF9500', '#FFD60A', '#F97316', '#D97706', '#EA580C'],
+  OTHER: ['#8E8E93', '#AEAEB2', '#30B0C7', '#5E5CE6', '#A78BFA', '#FF375F'],
 };
 
 export const VOLTAGE_FILTERS: { key: 'ALL' | VoltageClass; label: string }[] = [
@@ -103,18 +132,18 @@ export const VOLTAGE_FILTERS: { key: 'ALL' | VoltageClass; label: string }[] = [
 ];
 
 export const PICKER_COLORS = [
-  '#EF4444',
-  '#F43F5E',
-  '#A855F7',
-  '#D946EF',
-  '#0EA5E9',
-  '#2563EB',
-  '#06B6D4',
-  '#10B981',
-  '#16A34A',
-  '#F59E0B',
-  '#F97316',
-  '#EAB308',
+  '#FF3B30',
+  '#FF375F',
+  '#AF52DE',
+  '#5E5CE6',
+  '#007AFF',
+  '#0A84FF',
+  '#32ADE6',
+  '#34C759',
+  '#30B0C7',
+  '#FF9500',
+  '#FF9F0A',
+  '#FFD60A',
 ];
 
 export function pickVoltageColor(voltageClass: VoltageClass, existingCount: number): string {
@@ -128,46 +157,69 @@ export const PATROL_STATUS_META: Record<
 > = {
   OK: {
     label: 'OK',
-    color: '#059669',
-    bgLight: '#D1FAE5',
-    bgDark: 'rgba(5, 150, 105, 0.25)',
+    color: '#248A3D',
+    bgLight: 'rgba(52, 199, 89, 0.14)',
+    bgDark: 'rgba(48, 209, 88, 0.20)',
     icon: 'checkmark-circle',
   },
   'Tripping/Flashover': {
     label: 'Tripping/Flashover',
-    color: '#DC2626',
-    bgLight: '#FEE2E2',
-    bgDark: 'rgba(220, 38, 38, 0.28)',
+    color: '#FF3B30',
+    bgLight: 'rgba(255, 59, 48, 0.13)',
+    bgDark: 'rgba(255, 69, 58, 0.22)',
     icon: 'flash',
   },
   'RoW/Tree': {
     label: 'RoW/Tree',
-    color: '#D97706',
-    bgLight: '#FEF3C7',
-    bgDark: 'rgba(217, 119, 6, 0.28)',
+    color: '#C97A00',
+    bgLight: 'rgba(255, 149, 0, 0.14)',
+    bgDark: 'rgba(255, 159, 10, 0.22)',
     icon: 'leaf',
   },
   Foundation: {
     label: 'Foundation',
-    color: '#7C3AED',
-    bgLight: '#EDE9FE',
-    bgDark: 'rgba(124, 58, 237, 0.28)',
+    color: '#8944AB',
+    bgLight: 'rgba(175, 82, 222, 0.13)',
+    bgDark: 'rgba(191, 90, 242, 0.22)',
     icon: 'construct',
   },
   'Insulator/Hardware': {
     label: 'Insulator/Hardware',
-    color: '#EA580C',
-    bgLight: '#FFEDD5',
-    bgDark: 'rgba(234, 88, 12, 0.28)',
+    color: '#D95300',
+    bgLight: 'rgba(255, 115, 0, 0.13)',
+    bgDark: 'rgba(255, 149, 0, 0.22)',
     icon: 'hardware-chip',
   },
   'Crossing Check': {
     label: 'Crossing Check',
-    color: '#0284C7',
-    bgLight: '#E0F2FE',
-    bgDark: 'rgba(2, 132, 199, 0.28)',
+    color: '#007AFF',
+    bgLight: 'rgba(0, 122, 255, 0.13)',
+    bgDark: 'rgba(10, 132, 255, 0.22)',
     icon: 'warning',
   },
+};
+
+/**
+ * Returns crisp #000000 or #FFFFFF text guaranteed readable on any badge color.
+ */
+export function getReadableOnColor(hex: string): '#000000' | '#FFFFFF' {
+  const clean = (hex || '').replace('#', '').trim();
+  if (clean.length !== 6) return '#FFFFFF';
+  const r = parseInt(clean.slice(0, 2), 16) / 255;
+  const g = parseInt(clean.slice(2, 4), 16) / 255;
+  const b = parseInt(clean.slice(4, 6), 16) / 255;
+  if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b)) return '#FFFFFF';
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return luminance > 0.62 ? '#000000' : '#FFFFFF';
+}
+
+export const PATROL_STATUS_DARK_TEXT: Record<PatrolStatus, string> = {
+  OK: '#30D158',
+  'Tripping/Flashover': '#FF6961',
+  'RoW/Tree': '#FFD60A',
+  Foundation: '#BF5AF2',
+  'Insulator/Hardware': '#FF9F0A',
+  'Crossing Check': '#64D2FF',
 };
 
 export const PATROL_STATUS_LIST: PatrolStatus[] = [

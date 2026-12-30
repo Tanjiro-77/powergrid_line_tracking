@@ -391,8 +391,8 @@ export function TowerManagerModal({
                   item.category === 'substation'
                     ? {
                         label: 'S/S',
-                        fg: colors.isDark ? '#E2E8F0' : '#0F172A',
-                        bg: colors.isDark ? 'rgba(148,163,184,0.22)' : '#E2E8F0',
+                        fg: colors.isDark ? '#E2E8F0' : '#1C1C1E',
+                        bg: colors.isDark ? 'rgba(255, 255, 255, 0.14)' : '#E2E8F0',
                         border: colors.isDark ? 'rgba(148,163,184,0.4)' : '#CBD5E1',
                       }
                     : item.category === 'crossing'
@@ -589,9 +589,10 @@ const styles = StyleSheet.create({
   dismiss: { flex: 1 },
   sheet: {
     height: '88%',
-    borderTopLeftRadius: 30,
-    borderTopRightRadius: 30,
-    borderTopWidth: 1.5,
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    borderCurve: 'continuous',
+    borderTopWidth: 1,
     shadowColor: '#000',
     shadowOpacity: 0.3,
     shadowRadius: 24,
@@ -675,6 +676,7 @@ const styles = StyleSheet.create({
   emptyText: { fontSize: 13.5, textAlign: 'center' },
   rowCard: {
     borderRadius: 16,
+    borderCurve: 'continuous',
     borderWidth: 1,
     overflow: 'hidden',
   },

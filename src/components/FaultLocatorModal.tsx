@@ -525,10 +525,11 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   sheet: {
-    maxHeight: '88%',
-    borderTopLeftRadius: 30,
-    borderTopRightRadius: 30,
-    borderTopWidth: 1.5,
+    maxHeight: '86%',
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    borderCurve: 'continuous',
+    borderTopWidth: 1,
     paddingBottom: 20,
     shadowColor: '#000',
     shadowOpacity: 0.3,
@@ -537,8 +538,8 @@ const styles = StyleSheet.create({
     elevation: 20,
   },
   handle: {
-    width: 42,
-    height: 4,
+    width: 36,
+    height: 4.5,
     borderRadius: 2,
     alignSelf: 'center',
     marginTop: 10,
@@ -680,6 +681,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     height: 50,
     borderRadius: 16,
+    borderCurve: 'continuous',
   },
   exampleHint: {
     fontSize: 12,
@@ -694,6 +696,7 @@ const styles = StyleSheet.create({
   resultCard: {
     marginTop: 18,
     borderRadius: 16,
+    borderCurve: 'continuous',
     borderWidth: 1.5,
     padding: 14,
   },
@@ -722,6 +725,7 @@ const styles = StyleSheet.create({
   diagramCard: {
     marginTop: 12,
     borderRadius: 16,
+    borderCurve: 'continuous',
     borderWidth: 1,
     paddingHorizontal: 12,
     paddingVertical: 12,
@@ -855,6 +859,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderStyle: 'dashed',
     borderRadius: 16,
+    borderCurve: 'continuous',
     padding: 22,
     alignItems: 'center',
     gap: 8,

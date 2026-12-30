@@ -13,6 +13,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AboutModal } from '@/src/components/AboutModal';
+import {
+  AppleLargeHeader,
+  GlassIconButton,
+  GlassScreenEnter,
+  IosIconTile,
+} from '@/src/components/AppleGlass';
 import { BrandLogo } from '@/src/components/BrandLogo';
 import { ExportModal } from '@/src/components/ExportModal';
 import { showGridToast } from '@/src/components/GridToast';
@@ -83,25 +89,25 @@ interface SectionCardProps {
 function SectionCard({ number, title, icon, tint, children }: SectionCardProps) {
   const { colors } = useTheme();
   return (
-    <View
-      style={[
-        styles.sectionCard,
-        {
-          backgroundColor: colors.surface,
-          borderColor: colors.isDark ? 'rgba(148, 163, 184, 0.2)' : colors.border,
-        },
-      ]}
-    >
+    <View style={styles.sectionWrap}>
       <View style={styles.sectionHeader}>
-        <View style={[styles.sectionIconBox, { backgroundColor: `${tint}1F` }]}>
-          <Ionicons name={icon} size={16} color={tint} />
-        </View>
-        <Text style={[styles.sectionNumber, { color: tint }]}>{number}</Text>
-        <Text style={[styles.sectionTitle, { color: colors.text }]} numberOfLines={1}>
-          {title}
+        <IosIconTile icon={icon} bg={tint} size={24} iconSize={13} />
+        <Text style={[styles.sectionTitle, { color: colors.textMuted }]} numberOfLines={1}>
+          {number} {title.toUpperCase()}
         </Text>
       </View>
-      <View style={styles.sectionBody}>{children}</View>
+      <View
+        style={[
+          styles.sectionCard,
+          {
+            backgroundColor: colors.surface,
+            borderColor: colors.isDark ? colors.glassRim : colors.glassOuter,
+            borderTopColor: colors.isDark ? colors.glassRimTop : colors.glassRim,
+          },
+        ]}
+      >
+        <View style={styles.sectionBody}>{children}</View>
+      </View>
     </View>
   );
 }
@@ -370,21 +376,24 @@ export default function SettingsScreen() {
       edges={['top', 'left', 'right']}
       style={[styles.root, { backgroundColor: colors.bg }]}
     >
-      {/* Top Header */}
-      <View style={styles.header}>
-        <BrandLogo size={38} />
-        <View style={styles.headerTextWrap}>
-          <Text style={[styles.title, { color: colors.text }]}>Settings</Text>
-          <Text style={[styles.subtitle, { color: colors.textMuted }]} numberOfLines={1}>
-            Simple controls for maps, GPS & exports
-          </Text>
-        </View>
-      </View>
+      <AppleLargeHeader
+        title="Settings"
+        subtitle="Maps, GPS & offline preferences"
+        leading={<BrandLogo size={36} />}
+        trailing={
+          <GlassIconButton
+            icon="information-circle-outline"
+            onPress={() => setAboutVisible(true)}
+            accessibilityLabel="About GridTrace"
+          />
+        }
+      />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
       >
+        <GlassScreenEnter triggerKey="settings-body">
         {/* Compact Branded Hero Card */}
         <View
           style={[
@@ -879,6 +888,7 @@ export default function SettingsScreen() {
         <Text style={[styles.footerNote, { color: colors.textMuted }]}>
           All settings save automatically offline on this device.
         </Text>
+        </GlassScreenEnter>
       </ScrollView>
 
       {/* Modals */}
@@ -994,38 +1004,43 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '800',
   },
+  sectionWrap: {
+    gap: 6,
+  },
   sectionCard: {
-    borderRadius: 22,
-    borderWidth: 1,
+    borderRadius: 20,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderTopWidth: 1,
     padding: 14,
-    elevation: 6,
+    elevation: 3,
     shadowColor: '#000',
-    shadowOpacity: 0.15,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 2 },
   },
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
-    marginBottom: 10,
+    gap: 8,
+    paddingHorizontal: 6,
   },
   sectionIconBox: {
-    width: 28,
-    height: 28,
-    borderRadius: 9,
+    width: 24,
+    height: 24,
+    borderRadius: 6,
     alignItems: 'center',
     justifyContent: 'center',
   },
   sectionNumber: {
-    fontSize: 13.5,
-    fontWeight: '900',
+    fontSize: 12,
+    fontWeight: '700',
   },
   sectionTitle: {
     flex: 1,
-    fontSize: 14.5,
-    fontWeight: '900',
-    letterSpacing: -0.1,
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 0.5,
   },
   sectionBody: {
     gap: 8,

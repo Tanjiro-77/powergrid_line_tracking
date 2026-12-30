@@ -216,7 +216,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
 
   const accentSoftBg = isDark ? 'rgba(56, 189, 248, 0.14)' : 'rgba(2, 132, 199, 0.1)';
   const accentBorder = isDark ? 'rgba(56, 189, 248, 0.38)' : 'rgba(2, 132, 199, 0.32)';
-  const cardBorder = isDark ? 'rgba(148, 163, 184, 0.22)' : colors.border;
+  const cardBorder = isDark ? 'rgba(255, 255, 255, 0.14)' : colors.border;
 
   const openUrl = async (url: string) => {
     try {
@@ -770,6 +770,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
+    borderCurve: 'continuous',
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',

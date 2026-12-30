@@ -21,7 +21,7 @@ export function BrandLogo({
   halo = false,
   style,
 }: BrandLogoProps) {
-  const corner = radius ?? Math.round(size * 0.28);
+  const corner = radius ?? Math.round(size * 0.24);
 
   const core = (
     <View
@@ -31,7 +31,8 @@ export function BrandLogo({
           width: size,
           height: size,
           borderRadius: corner,
-          borderColor: borderColor ?? 'rgba(56, 189, 248, 0.35)',
+          borderColor: borderColor ?? 'rgba(255, 255, 255, 0.22)',
+          borderTopColor: borderColor ?? 'rgba(255, 255, 255, 0.36)',
         },
         !halo && style,
       ]}
@@ -47,11 +48,11 @@ export function BrandLogo({
       style={[
         styles.halo,
         {
-          width: size + 12,
-          height: size + 12,
-          borderRadius: corner + 6,
-          backgroundColor: 'rgba(2, 132, 199, 0.14)',
-          borderColor: borderColor ?? 'rgba(56, 189, 248, 0.32)',
+          width: size + 10,
+          height: size + 10,
+          borderRadius: corner + 5,
+          backgroundColor: 'rgba(10, 132, 255, 0.12)',
+          borderColor: borderColor ?? 'rgba(10, 132, 255, 0.28)',
         },
         style,
       ]}
@@ -63,13 +64,17 @@ export function BrandLogo({
 
 const styles = StyleSheet.create({
   halo: {
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderTopWidth: 1,
+    borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',
   },
   core: {
     backgroundColor: '#06182C',
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderTopWidth: 1,
+    borderCurve: 'continuous',
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',

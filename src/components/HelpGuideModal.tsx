@@ -45,7 +45,7 @@ const MAP_SIGNS: MapSignItem[] = [
     key: 'tower',
     name: 'Tower Pin',
     shapeLabel: 'Circle',
-    tint: '#0284C7',
+    tint: '#007AFF',
     meaning: 'Standard suspension or tension tower location along a transmission corridor. Colored to match its parent line voltage.',
     tip: 'Tap any circle to view spans, extension, RL & navigation options.',
   },
@@ -61,7 +61,7 @@ const MAP_SIGNS: MapSignItem[] = [
     key: 'substation',
     name: 'Substation',
     shapeLabel: 'Square',
-    tint: '#0F172A',
+    tint: '#1C1C1E',
     meaning: 'Terminal substation gantry or switchyard (End-A / End-B) anchoring one end of a transmission line.',
   },
   {
@@ -107,13 +107,13 @@ const GUIDE_SECTIONS: Record<Exclude<GuideTab, 'signs'>, GuideItem[]> = {
   map: [
     {
       icon: 'search',
-      tint: '#0284C7',
+      tint: '#007AFF',
       name: 'Search Bar (Top)',
       purpose: 'Find any tower by Loc No. (e.g. "42/0", "AP-12"), line name, or pasted "lat, lng" coordinates offline.',
     },
     {
       icon: 'layers',
-      tint: '#0284C7',
+      tint: '#007AFF',
       name: 'Layers Button (Top Right)',
       purpose: 'Turn individual lines ON/OFF, filter by voltage (765kV / 400kV / 220kV / 132kV), or toggle Towers / Paths / Substations / Crossings.',
     },
@@ -138,7 +138,7 @@ const GUIDE_SECTIONS: Record<Exclude<GuideTab, 'signs'>, GuideItem[]> = {
     },
     {
       icon: 'locate',
-      tint: '#0284C7',
+      tint: '#007AFF',
       name: 'My GPS',
       purpose: 'Centers the map on your current phone GPS position.',
     },
@@ -162,7 +162,7 @@ const GUIDE_SECTIONS: Record<Exclude<GuideTab, 'signs'>, GuideItem[]> = {
     },
     {
       icon: 'globe-outline',
-      tint: '#0284C7',
+      tint: '#007AFF',
       name: 'Map Style',
       purpose: 'Switch between Hybrid (Satellite + Labels), Satellite, Terrain (contours), and Street Map.',
     },
@@ -174,7 +174,7 @@ const GUIDE_SECTIONS: Record<Exclude<GuideTab, 'signs'>, GuideItem[]> = {
     },
     {
       icon: 'scan',
-      tint: '#0284C7',
+      tint: '#007AFF',
       name: 'Fit (Bottom Left)',
       purpose: 'Zooms out/in automatically so every visible transmission line fits cleanly on screen.',
     },
@@ -182,13 +182,13 @@ const GUIDE_SECTIONS: Record<Exclude<GuideTab, 'signs'>, GuideItem[]> = {
   lines: [
     {
       icon: 'folder-open',
-      tint: '#0284C7',
+      tint: '#007AFF',
       name: 'Pick .kml / .kmz Files',
       purpose: 'Import one or 15+ Google Earth files at once from Downloads, WhatsApp Documents, or Drive (100% offline).',
     },
     {
       icon: 'scan-outline',
-      tint: '#0284C7',
+      tint: '#007AFF',
       name: 'Scan Folder',
       purpose: 'Choose a folder once to auto-import every .kml and .kmz inside it.',
     },
@@ -226,13 +226,13 @@ const GUIDE_SECTIONS: Record<Exclude<GuideTab, 'signs'>, GuideItem[]> = {
     },
     {
       icon: 'create-outline',
-      tint: '#0284C7',
+      tint: '#007AFF',
       name: 'Edit / Delete Log',
       purpose: 'Update status or remark on any saved entry, delete a single entry, or clear all logs in the active filter.',
     },
     {
       icon: 'locate-outline',
-      tint: '#0284C7',
+      tint: '#007AFF',
       name: 'Locate on Map',
       purpose: 'Jumps back to the exact tower on the Map tab and opens its specification sheet.',
     },
@@ -252,7 +252,7 @@ const GUIDE_SECTIONS: Record<Exclude<GuideTab, 'signs'>, GuideItem[]> = {
     },
     {
       icon: 'globe-outline',
-      tint: '#0284C7',
+      tint: '#007AFF',
       name: '.KML (Google Earth 2.2)',
       purpose: 'Standard XML with optional HTML spec tables, ExtendedData & custom label styles. Opens in Google Earth, My Maps, QGIS & ArcGIS.',
     },
@@ -311,7 +311,7 @@ export function HelpGuideModal({
             <View
               style={[
                 styles.glyphCircle,
-                { backgroundColor: '#0284C7', borderColor: '#FFFFFF' },
+                { backgroundColor: '#007AFF', borderColor: '#FFFFFF' },
               ]}
             >
               <View style={styles.glyphCircleCore} />
@@ -335,7 +335,7 @@ export function HelpGuideModal({
             <View
               style={[
                 styles.glyphSquare,
-                { backgroundColor: '#0F172A', borderColor: '#FDE047' },
+                { backgroundColor: '#1C1C1E', borderColor: '#FDE047' },
               ]}
             >
               <Ionicons name="business" size={11} color="#FFFFFF" />
@@ -606,10 +606,11 @@ const styles = StyleSheet.create({
   backdrop: { flex: 1, justifyContent: 'flex-end' },
   dismiss: { flex: 1 },
   sheet: {
-    maxHeight: '88%',
-    borderTopLeftRadius: 30,
-    borderTopRightRadius: 30,
-    borderTopWidth: 1.5,
+    maxHeight: '86%',
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    borderCurve: 'continuous',
+    borderTopWidth: 1,
     overflow: 'hidden',
     shadowColor: '#000',
     shadowOpacity: 0.3,
@@ -657,6 +658,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: 11,
     borderRadius: 18,
+    borderCurve: 'continuous',
     borderWidth: 1,
     padding: 12,
   },

@@ -367,9 +367,10 @@ const styles = StyleSheet.create({
   dismiss: { flex: 1 },
   sheet: {
     maxHeight: '86%',
-    borderTopLeftRadius: 30,
-    borderTopRightRadius: 30,
-    borderTopWidth: 1.5,
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    borderCurve: 'continuous',
+    borderTopWidth: 1,
     paddingBottom: 14,
     shadowColor: '#000',
     shadowOpacity: 0.3,

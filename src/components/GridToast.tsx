@@ -112,13 +112,13 @@ function resolveToastVisual(tone: GridToastTone, isDark: boolean): ToastVisual {
     };
   }
 
-  const brandAccent = isDark ? '#38BDF8' : '#0284C7';
+  const brandAccent = isDark ? '#0A84FF' : '#007AFF';
   return {
     accent: brandAccent,
-    haloBg: isDark ? 'rgba(56, 189, 248, 0.2)' : 'rgba(2, 132, 199, 0.13)',
-    borderTint: isDark ? 'rgba(56, 189, 248, 0.38)' : 'rgba(2, 132, 199, 0.28)',
+    haloBg: isDark ? 'rgba(10, 132, 255, 0.22)' : 'rgba(0, 122, 255, 0.14)',
+    borderTint: isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(0, 122, 255, 0.22)',
     icon: 'information',
-    iconColor: isDark ? '#082F49' : '#FFFFFF',
+    iconColor: '#FFFFFF',
     shadowColor: brandAccent,
   };
 }
@@ -283,7 +283,7 @@ export const GridToastHost: React.FC = () => {
   const isDark = colors.isDark;
   const visual = resolveToastVisual(displayed.tone, isDark);
   const pillBg = isDark ? 'rgba(17, 28, 48, 0.96)' : 'rgba(255, 255, 255, 0.98)';
-  const textColor = isDark ? '#F8FAFC' : '#0F172A';
+  const textColor = isDark ? '#F8FAFC' : '#1C1C1E';
   const closeBg = isDark ? 'rgba(148, 163, 184, 0.16)' : 'rgba(15, 23, 42, 0.06)';
   const closeColor = isDark ? '#CBD5E1' : '#64748B';
   const topOffset = Math.max(insets.top, 10) + 10;

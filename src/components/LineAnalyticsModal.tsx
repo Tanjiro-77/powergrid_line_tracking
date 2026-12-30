@@ -445,7 +445,7 @@ export const LineAnalyticsModal: React.FC<LineAnalyticsModalProps> = ({
   const isDark = colors.isDark;
   const cardBg = isDark ? '#152238' : '#F8FAFC';
   const cardBorder = isDark ? 'rgba(148, 163, 184, 0.16)' : '#E2E8F0';
-  const trackBg = isDark ? '#1E293B' : '#E2E8F0';
+  const trackBg = isDark ? '#2C2C2E' : '#E2E8F0';
   const sheetBg = colors.surface;
   const subtleText = colors.textMuted;
 
@@ -461,7 +461,7 @@ export const LineAnalyticsModal: React.FC<LineAnalyticsModalProps> = ({
           key: 'tower',
           label: 'Tower Pins',
           count: stats.towerCount,
-          color: isDark ? '#38BDF8' : '#0284C7',
+          color: isDark ? '#0A84FF' : '#007AFF',
           icon: 'git-commit',
         },
         {
@@ -536,7 +536,7 @@ export const LineAnalyticsModal: React.FC<LineAnalyticsModalProps> = ({
             <View
               style={[
                 styles.handle,
-                { backgroundColor: isDark ? 'rgba(148,163,184,0.35)' : '#CBD5E1' },
+                { backgroundColor: isDark ? 'rgba(255, 255, 255, 0.18)' : '#CBD5E1' },
               ]}
             />
           </View>
@@ -1160,7 +1160,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   sheet: {
-    maxHeight: '88%',
+    maxHeight: '86%',
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     borderCurve: 'continuous',
@@ -1182,8 +1182,8 @@ const styles = StyleSheet.create({
     paddingBottom: 2,
   },
   handle: {
-    width: 40,
-    height: 4,
+    width: 36,
+    height: 4.5,
     borderRadius: 999,
   },
   header: {

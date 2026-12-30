@@ -165,14 +165,14 @@ function resolveAppearance(item: QueuedAlert, isDark: boolean): AlertAppearance 
     };
   }
 
-  const brandAccent = isDark ? '#38BDF8' : '#0284C7';
+  const brandAccent = isDark ? '#0A84FF' : '#007AFF';
   return {
     tone: 'info',
     accent: brandAccent,
     haloBg: isDark ? 'rgba(56, 189, 248, 0.18)' : 'rgba(2, 132, 199, 0.12)',
     borderTint: isDark ? 'rgba(56, 189, 248, 0.34)' : 'rgba(2, 132, 199, 0.26)',
     badgeBg: isDark ? 'rgba(56, 189, 248, 0.18)' : '#E0F2FE',
-    badgeText: isDark ? '#7DD3FC' : '#0284C7',
+    badgeText: isDark ? '#7DD3FC' : '#007AFF',
     tag: 'GRIDTRACE',
     icon: 'information',
     primaryBg: brandAccent,
@@ -294,18 +294,18 @@ export const GridAlertHost: React.FC = () => {
   const isRowLayout = buttons.length === 2;
   const isMenuLayout = buttons.length >= 4;
 
-  const cardBg = isDark ? 'rgba(13, 21, 38, 0.90)' : 'rgba(255, 255, 255, 0.92)';
-  const backdropBg = isDark ? 'rgba(2, 6, 23, 0.62)' : 'rgba(15, 23, 42, 0.44)';
-  const titleColor = isDark ? '#F8FAFC' : '#0F172A';
-  const messageColor = isDark ? '#CBD5E1' : '#475569';
+  const cardBg = isDark ? 'rgba(28, 28, 30, 0.94)' : 'rgba(255, 255, 255, 0.95)';
+  const backdropBg = isDark ? 'rgba(0, 0, 0, 0.56)' : 'rgba(0, 0, 0, 0.34)';
+  const titleColor = isDark ? '#FFFFFF' : '#000000';
+  const messageColor = isDark ? 'rgba(235, 235, 245, 0.78)' : '#3C3C43';
 
-  const cancelBg = isDark ? '#1E293B' : '#F1F5F9';
-  const cancelBorder = isDark ? '#334155' : '#CBD5E1';
-  const cancelText = isDark ? '#CBD5E1' : '#334155';
+  const cancelBg = isDark ? 'rgba(118, 118, 128, 0.24)' : 'rgba(118, 118, 128, 0.12)';
+  const cancelBorder = isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(60, 60, 67, 0.12)';
+  const cancelText = isDark ? '#FFFFFF' : '#000000';
 
   const menuOptionBg = isDark ? 'rgba(56, 189, 248, 0.12)' : '#F0F9FF';
   const menuOptionBorder = isDark ? 'rgba(56, 189, 248, 0.28)' : 'rgba(2, 132, 199, 0.24)';
-  const menuOptionText = isDark ? '#F8FAFC' : '#0F172A';
+  const menuOptionText = isDark ? '#F8FAFC' : '#1C1C1E';
 
   const menuDangerBg = isDark ? 'rgba(239, 68, 68, 0.16)' : '#FEF2F2';
   const menuDangerBorder = isDark ? 'rgba(248, 113, 113, 0.32)' : 'rgba(239, 68, 68, 0.25)';
@@ -450,7 +450,7 @@ export const GridAlertHost: React.FC = () => {
             {
               backgroundColor: cardBg,
               borderColor: appearance.borderTint,
-              shadowColor: isDark ? '#000000' : '#0F172A',
+              shadowColor: isDark ? '#000000' : '#1C1C1E',
               opacity: fadeAnim,
               transform: [{ scale: scaleAnim }, { translateY: translateAnim }],
             },
@@ -547,7 +547,7 @@ const styles = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 344,
-    maxHeight: '88%',
+    maxHeight: '86%',
     borderRadius: 28,
     borderCurve: 'continuous',
     borderWidth: 1.5,

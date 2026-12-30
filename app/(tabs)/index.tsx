@@ -10,6 +10,7 @@ import {
   Vibration,
   View,
 } from 'react-native';
+import { BlurTargetView } from 'expo-blur';
 import * as Clipboard from 'expo-clipboard';
 import * as Location from 'expo-location';
 import { router } from 'expo-router';
@@ -17,6 +18,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AboutModal } from '@/src/components/AboutModal';
+import { GlassIconButton, GlassPress } from '@/src/components/AppleGlass';
 import { BrandLogo } from '@/src/components/BrandLogo';
 import { ExportModal } from '@/src/components/ExportModal';
 import { FaultLocatorModal } from '@/src/components/FaultLocatorModal';
@@ -105,6 +107,7 @@ export default function MapScreen() {
   } = useGrid();
 
   const mapRef = useRef<MapViewHandle | null>(null);
+  const mapBlurRef = useRef<React.ComponentRef<typeof View> | null>(null);
   const cameraTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastCameraRef = useRef<{ center: LatLng; zoom: number; tilt: number; bearing: number }>({
     center: DEFAULT_CENTER,
@@ -673,35 +676,37 @@ export default function MapScreen() {
 
   return (
     <View style={styles.root}>
-      <TransmissionMap
-        mapRef={mapRef}
-        initialCenter={DEFAULT_CENTER}
-        initialZoom={DEFAULT_ZOOM}
-        mapType={mapType}
-        locationGranted={locationGranted}
-        userLocation={userLocation}
-        polylines={polylines}
-        polygons={polygons}
-        towers={visibleTowers}
-        selectedTower={selectedTower}
-        faultEstimate={faultEstimate}
-        measurePoints={measurePoints}
-        savedPlaces={savedPlaces}
-        showCrosshair={showCrosshair || surveyMode}
-        showPolylines={layerOptions.polylines}
-        showTowerLabels={settings.showTowerLabels}
-        liteMapMode={settings.liteMapMode}
-        surveyPreviewFrom={
-          surveyMode && surveyLastTower
-            ? { latitude: surveyLastTower.latitude, longitude: surveyLastTower.longitude }
-            : null
-        }
-        onCameraMove={handleCameraMove}
-        onMarkerPress={handleMarkerPress}
-        onMapPress={surveyMode || measureActive ? handleMapPress : undefined}
-        onPlacePress={handlePlacePress}
-        onMapLoaded={handleMapLoaded}
-      />
+      <BlurTargetView ref={mapBlurRef} style={StyleSheet.absoluteFill}>
+        <TransmissionMap
+          mapRef={mapRef}
+          initialCenter={DEFAULT_CENTER}
+          initialZoom={DEFAULT_ZOOM}
+          mapType={mapType}
+          locationGranted={locationGranted}
+          userLocation={userLocation}
+          polylines={polylines}
+          polygons={polygons}
+          towers={visibleTowers}
+          selectedTower={selectedTower}
+          faultEstimate={faultEstimate}
+          measurePoints={measurePoints}
+          savedPlaces={savedPlaces}
+          showCrosshair={showCrosshair || surveyMode}
+          showPolylines={layerOptions.polylines}
+          showTowerLabels={settings.showTowerLabels}
+          liteMapMode={settings.liteMapMode}
+          surveyPreviewFrom={
+            surveyMode && surveyLastTower
+              ? { latitude: surveyLastTower.latitude, longitude: surveyLastTower.longitude }
+              : null
+          }
+          onCameraMove={handleCameraMove}
+          onMarkerPress={handleMarkerPress}
+          onMapPress={surveyMode || measureActive ? handleMapPress : undefined}
+          onPlacePress={handlePlacePress}
+          onMapLoaded={handleMapLoaded}
+        />
+      </BlurTargetView>
 
       {/* Top Overlay: Search + Optional API key warning + Status Banner */}
       <SafeAreaView
@@ -717,6 +722,7 @@ export default function MapScreen() {
           }}
           onOpenLayers={() => setLayersVisible(true)}
           visibleLineCount={visibleLineCount}
+          blurTarget={mapBlurRef}
         />
 
         {!hasActiveMode && (
@@ -1194,95 +1200,45 @@ export default function MapScreen() {
         )}
       </SafeAreaView>
 
-      {/* Minimal Google-Maps-style right controls (4 crisp circular buttons) */}
+      {/* Apple iOS 26 Liquid Glass right controls (4 spring-animated blur orbs) */}
       <View style={[styles.rightControls, { bottom: 16 }]}>
-        <TouchableOpacity
+        <GlassIconButton
+          icon="layers-outline"
+          color={colors.text}
+          size={20}
+          diameter={44}
+          blurTarget={mapBlurRef}
           onPress={() => setLayersVisible(true)}
-          activeOpacity={0.82}
-          style={[
-            styles.circleFab,
-            {
-              backgroundColor: colors.surfaceFloating,
-              borderColor: colors.isDark
-                ? 'rgba(148, 163, 184, 0.28)'
-                : colors.border,
-            },
-          ]}
           accessibilityLabel="Layers and Visible Lines"
-        >
-          <Ionicons name="layers-outline" size={20} color={colors.text} />
-        </TouchableOpacity>
-
-        <TouchableOpacity
+        />
+        <GlassIconButton
+          icon="apps-outline"
+          color={colors.text}
+          size={20}
+          diameter={44}
+          active={anyToolActive}
+          blurTarget={mapBlurRef}
           onPress={() => setToolsSheetVisible(true)}
-          activeOpacity={0.82}
-          style={[
-            styles.circleFab,
-            {
-              backgroundColor: anyToolActive ? colors.primary : colors.surfaceFloating,
-              borderColor: anyToolActive
-                ? '#FDE047'
-                : colors.isDark
-                  ? 'rgba(148, 163, 184, 0.28)'
-                  : colors.border,
-            },
-          ]}
           accessibilityLabel="Open Map Tools and Help"
-        >
-          <Ionicons
-            name="apps-outline"
-            size={20}
-            color={anyToolActive ? colors.primaryText : colors.text}
-          />
-        </TouchableOpacity>
-
-        <TouchableOpacity
+        />
+        <GlassIconButton
+          icon="flash"
+          danger
+          size={20}
+          diameter={44}
           onPress={() => setFaultModalVisible(true)}
-          activeOpacity={0.82}
-          style={[
-            styles.circleFab,
-            {
-              backgroundColor: '#DC2626',
-              borderColor: '#FCA5A5',
-            },
-          ]}
           accessibilityLabel="Fault Locator TWFL"
-        >
-          <Ionicons name="flash" size={20} color="#FEF08A" />
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          onPress={handleLocateMe}
+        />
+        <GlassIconButton
+          icon={locating ? 'hourglass-outline' : 'locate'}
+          active={locationGranted}
           disabled={locating}
-          activeOpacity={0.82}
-          style={[
-            styles.circleFab,
-            {
-              backgroundColor: locationGranted ? colors.primary : colors.surfaceFloating,
-              borderColor: locationGranted
-                ? colors.isDark
-                  ? 'rgba(186, 230, 253, 0.55)'
-                  : '#0369A1'
-                : colors.isDark
-                  ? 'rgba(148, 163, 184, 0.28)'
-                  : colors.border,
-            },
-          ]}
+          size={20}
+          diameter={44}
+          blurTarget={mapBlurRef}
+          onPress={handleLocateMe}
           accessibilityLabel="My Live Location"
-        >
-          {locating ? (
-            <ActivityIndicator
-              size="small"
-              color={locationGranted ? colors.primaryText : colors.primary}
-            />
-          ) : (
-            <Ionicons
-              name="locate"
-              size={20}
-              color={locationGranted ? colors.primaryText : colors.primary}
-            />
-          )}
-        </TouchableOpacity>
+        />
       </View>
 
       {/* Left-side quick fit / welcoming empty-state onboarding card */}
@@ -1368,7 +1324,7 @@ export default function MapScreen() {
           </View>
         ) : (
           <View style={styles.bottomPillRow}>
-            <TouchableOpacity
+            <GlassPress
               onPress={() => {
                 setSurveyMode((prev) => {
                   const next = !prev;
@@ -1379,12 +1335,11 @@ export default function MapScreen() {
                   return next;
                 });
               }}
-              activeOpacity={0.82}
               style={[
                 styles.bottomPillBtn,
                 {
                   backgroundColor: surveyMode ? '#059669' : colors.surfaceFloating,
-                  borderColor: surveyMode ? '#A7F3D0' : colors.border,
+                  borderColor: surveyMode ? 'rgba(255,255,255,0.28)' : colors.border,
                 },
               ]}
             >
@@ -1402,12 +1357,11 @@ export default function MapScreen() {
               >
                 Add
               </Text>
-            </TouchableOpacity>
+            </GlassPress>
 
-            <TouchableOpacity
+            <GlassPress
               onPress={handleNearestTower}
               disabled={nearestLoading}
-              activeOpacity={0.82}
               style={[
                 styles.bottomPillBtn,
                 {
@@ -1424,11 +1378,10 @@ export default function MapScreen() {
               <Text style={[styles.fitAllText, { color: colors.text }]} numberOfLines={1}>
                 Nearest
               </Text>
-            </TouchableOpacity>
+            </GlassPress>
 
-            <TouchableOpacity
+            <GlassPress
               onPress={fitAllVisibleLines}
-              activeOpacity={0.82}
               style={[
                 styles.bottomPillBtn,
                 {
@@ -1441,7 +1394,7 @@ export default function MapScreen() {
               <Text style={[styles.fitAllText, { color: colors.text }]} numberOfLines={1}>
                 Fit ({visibleLineCount})
               </Text>
-            </TouchableOpacity>
+            </GlassPress>
           </View>
         )}
       </View>
@@ -2128,12 +2081,13 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    borderWidth: 1.25,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderTopWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
     elevation: 10,
     shadowColor: '#000',
-    shadowOpacity: 0.3,
+    shadowOpacity: 0.26,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 4 },
   },
@@ -2153,15 +2107,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingHorizontal: 10,
+    paddingHorizontal: 11,
     height: 38,
     borderRadius: 19,
-    borderWidth: 1.25,
-    elevation: 10,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderTopWidth: 1,
+    elevation: 8,
     shadowColor: '#000',
-    shadowOpacity: 0.28,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.22,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 3 },
   },
   fitAllText: {
     fontSize: 12,

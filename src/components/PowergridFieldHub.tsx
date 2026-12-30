@@ -376,7 +376,7 @@ const SOIL_ITEMS: SoilItem[] = [
     code: 'Wet',
     name: 'Wet Soil',
     icon: 'rainy-outline',
-    accent: '#0284C7',
+    accent: '#007AFF',
     meaning: 'Moist soil with a relatively high water table (often in irrigated fields or canal belts) that stays damp for long periods.',
     monsoonCheck: 'Inspect stub-angle coating at soil contact for rust, check coping slope, and watch for soft sunken backfill.',
   },
@@ -471,7 +471,7 @@ export function PowergridFieldHubModal({
     if (kind === 'Suspension') {
       return {
         bg: colors.isDark ? 'rgba(2, 132, 199, 0.24)' : '#E0F2FE',
-        text: colors.isDark ? '#38BDF8' : '#0369A1',
+        text: colors.isDark ? '#0A84FF' : '#0369A1',
       };
     }
     if (kind === 'Tension') {
@@ -577,7 +577,7 @@ export function PowergridFieldHubModal({
                   style={[
                     styles.codePill,
                     {
-                      backgroundColor: colors.isDark ? '#0F172A' : '#FFFFFF',
+                      backgroundColor: colors.isDark ? '#1C1C1E' : '#FFFFFF',
                       borderColor: colors.border,
                     },
                   ]}
@@ -1075,10 +1075,11 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   sheet: {
-    borderTopLeftRadius: 30,
-    borderTopRightRadius: 30,
-    borderTopWidth: 1.5,
-    maxHeight: '88%',
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    borderCurve: 'continuous',
+    borderTopWidth: 1,
+    maxHeight: '86%',
     shadowColor: '#000',
     shadowOpacity: 0.3,
     shadowRadius: 24,
@@ -1184,6 +1185,7 @@ const styles = StyleSheet.create({
   card: {
     borderWidth: 1,
     borderRadius: 16,
+    borderCurve: 'continuous',
     padding: 13,
     gap: 9,
   },
@@ -1259,6 +1261,7 @@ const styles = StyleSheet.create({
   emptyCard: {
     borderWidth: 1,
     borderRadius: 16,
+    borderCurve: 'continuous',
     padding: 22,
     alignItems: 'center',
     gap: 6,

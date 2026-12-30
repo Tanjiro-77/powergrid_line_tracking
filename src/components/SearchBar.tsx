@@ -9,8 +9,10 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { BlurView } from 'expo-blur';
 import { Ionicons } from '@expo/vector-icons';
 
+import type { BlurTargetRef } from '@/src/components/AppleGlass';
 import { BrandLogo } from '@/src/components/BrandLogo';
 import { useTheme } from '@/src/context/ThemeContext';
 import { searchTowersOffline } from '@/src/db/database';
@@ -22,6 +24,7 @@ interface SearchBarProps {
   onJumpCoord: (coord: LatLng, label: string) => void;
   onOpenLayers: () => void;
   visibleLineCount: number;
+  blurTarget?: BlurTargetRef;
 }
 
 const QUICK_SEARCH_CHIPS: { label: string; query: string; icon: keyof typeof Ionicons.glyphMap }[] = [
@@ -36,6 +39,7 @@ export function SearchBar({
   onJumpCoord,
   onOpenLayers,
   visibleLineCount,
+  blurTarget,
 }: SearchBarProps) {
   const { colors } = useTheme();
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
@@ -120,15 +124,35 @@ export function SearchBar({
         style={[
           styles.bar,
           {
-            backgroundColor: colors.surfaceFloating,
+            backgroundColor: blurTarget
+              ? colors.isDark
+                ? 'rgba(24, 24, 28, 0.56)'
+                : 'rgba(255, 255, 255, 0.64)'
+              : colors.surfaceFloating,
             borderColor: focused
               ? colors.primary
               : colors.isDark
-                ? 'rgba(148, 163, 184, 0.25)'
-                : colors.border,
+                ? colors.glassRim
+                : colors.glassOuter,
+            borderTopColor: focused
+              ? colors.primary
+              : colors.isDark
+                ? colors.glassRimTop
+                : colors.glassRim,
+            overflow: 'hidden',
           },
         ]}
       >
+        {blurTarget && (
+          <BlurView
+            tint={colors.isDark ? 'systemMaterialDark' : 'systemMaterialLight'}
+            intensity={58}
+            blurReductionFactor={3.5}
+            blurTarget={blurTarget}
+            blurMethod="dimezisBlurViewSdk31Plus"
+            style={[StyleSheet.absoluteFill, { borderRadius: 26 }]}
+          />
+        )}
         <View
           style={[
             styles.searchBadge,
@@ -389,14 +413,16 @@ const styles = StyleSheet.create({
   bar: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 28,
-    borderWidth: 1.25,
+    borderRadius: 26,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderTopWidth: 1,
     paddingLeft: 8,
     paddingRight: 6,
-    height: 52,
+    height: 50,
     elevation: 12,
     shadowColor: '#000',
-    shadowOpacity: 0.28,
+    shadowOpacity: 0.24,
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 6 },
   },

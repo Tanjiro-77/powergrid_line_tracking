@@ -41,9 +41,9 @@ function getEarthStatus(ohm: number, isDark: boolean) {
     return {
       label: '≤2Ω Good',
       shortLabel: 'Good',
-      color: isDark ? '#38BDF8' : '#0284C7',
+      color: isDark ? '#0A84FF' : '#007AFF',
       bg: isDark ? 'rgba(2, 132, 199, 0.24)' : '#E0F2FE',
-      border: isDark ? '#38BDF8' : '#0284C7',
+      border: isDark ? '#0A84FF' : '#007AFF',
       icon: 'thumbs-up' as const,
     };
   }
@@ -699,6 +699,7 @@ export function EarthResistanceCard({
 const styles = StyleSheet.create({
   card: {
     borderRadius: 18,
+    borderCurve: 'continuous',
     borderWidth: 1,
     padding: 14,
     marginBottom: 12,

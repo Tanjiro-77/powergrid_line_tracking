@@ -16,6 +16,11 @@ import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import {
+  AppleLargeHeader,
+  GlassIconButton,
+  GlassScreenEnter,
+} from '@/src/components/AppleGlass';
 import { BrandLogo } from '@/src/components/BrandLogo';
 import { ExportModal } from '@/src/components/ExportModal';
 import { HelpGuideModal } from '@/src/components/HelpGuideModal';
@@ -23,7 +28,7 @@ import { ImportReportModal } from '@/src/components/ImportReportModal';
 import { LineAnalyticsModal } from '@/src/components/LineAnalyticsModal';
 import { SurveyModal } from '@/src/components/SurveyModal';
 import { TowerManagerModal } from '@/src/components/TowerManagerModal';
-import { PICKER_COLORS } from '@/src/constants/theme';
+import { getReadableOnColor, PICKER_COLORS } from '@/src/constants/theme';
 import { useGrid } from '@/src/context/GridContext';
 import { useSettings } from '@/src/context/SettingsContext';
 import { useTheme } from '@/src/context/ThemeContext';
@@ -301,67 +306,35 @@ export default function LinesScreen() {
       edges={['top', 'left', 'right']}
       style={[styles.root, { backgroundColor: colors.bg }]}
     >
-      <View style={styles.header}>
-        <BrandLogo size={38} />
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
-            Lines
-          </Text>
-          <Text style={[styles.subtitle, { color: colors.textMuted }]} numberOfLines={1}>
-            {lines.length} offline corridors
-          </Text>
-        </View>
-        <View style={styles.headerRight}>
-          <TouchableOpacity
-            onPress={() => setHelpVisible(true)}
-            style={[
-              styles.iconPill,
-              {
-                width: 36,
-                height: 36,
-                borderRadius: 18,
-                paddingHorizontal: 0,
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
-              },
-            ]}
-            accessibilityLabel="Button Guide"
-          >
-            <Ionicons name="help-circle-outline" size={19} color={colors.primary} />
-          </TouchableOpacity>
-          {lines.length > 0 && (
-            <TouchableOpacity
-              onPress={() => {
-                setSelectMode((v) => !v);
-                setSelectedIds([]);
-              }}
-              style={[
-                styles.iconPill,
-                {
-                  backgroundColor: selectMode ? colors.danger : colors.surface,
-                  borderColor: selectMode ? colors.danger : colors.border,
-                },
-              ]}
-            >
-              <Ionicons
-                name={selectMode ? 'close-circle-outline' : 'checkbox-outline'}
-                size={16}
-                color={selectMode ? '#FFFFFF' : colors.textSecondary}
+      <AppleLargeHeader
+        title="Lines"
+        subtitle={`${lines.length} offline corridors`}
+        leading={<BrandLogo size={36} />}
+        trailing={
+          <>
+            <GlassIconButton
+              icon="help-circle-outline"
+              onPress={() => setHelpVisible(true)}
+              accessibilityLabel="Button Guide"
+            />
+            {lines.length > 0 && (
+              <GlassIconButton
+                icon={selectMode ? 'close' : 'checkmark-done-outline'}
+                active={selectMode}
+                danger={selectMode}
+                onPress={() => {
+                  setSelectMode((v) => !v);
+                  setSelectedIds([]);
+                }}
+                accessibilityLabel={selectMode ? 'Done selecting' : 'Select lines'}
               />
-              <Text
-                style={[
-                  styles.iconPillText,
-                  { color: selectMode ? '#FFFFFF' : colors.text },
-                ]}
-              >
-                {selectMode ? 'Done' : 'Select'}
-              </Text>
-            </TouchableOpacity>
-          )}
-        </View>
-      </View>
+            )}
+          </>
+        }
+      />
 
       {/* Unified Pro Titanium KPI Bar */}
+      <GlassScreenEnter triggerKey="lines-kpi">
       <View
         style={[
           styles.kpiStrip,
@@ -396,6 +369,7 @@ export default function LinesScreen() {
           <Text style={[styles.kpiLabel, { color: colors.textMuted }]}>Visible</Text>
         </View>
       </View>
+      </GlassScreenEnter>
 
       {/* Primary Import & Custom Line Actions */}
       <View style={styles.actions}>
@@ -789,10 +763,10 @@ export default function LinesScreen() {
                       <View
                         style={[
                           styles.vBadge,
-                          { backgroundColor: `${item.color}22`, borderColor: item.color },
+                          { backgroundColor: item.color, borderColor: item.color },
                         ]}
                       >
-                        <Text style={[styles.vBadgeText, { color: item.color }]}>
+                        <Text style={[styles.vBadgeText, { color: getReadableOnColor(item.color) }]}>
                           {item.voltageLabel}
                           {item.circuitType !== 'UNKNOWN' ? ` ${item.circuitType}` : ''}
                         </Text>
@@ -1310,9 +1284,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginHorizontal: 16,
     marginBottom: 10,
-    paddingVertical: 10,
-    borderRadius: 16,
-    borderWidth: 1,
+    paddingVertical: 11,
+    borderRadius: 18,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderTopWidth: 1,
   },
   kpiValue: { fontSize: 16, fontWeight: '900', lineHeight: 19 },
   kpiLabel: { fontSize: 10.5, fontWeight: '700' },
@@ -1431,14 +1407,16 @@ const styles = StyleSheet.create({
   listContent: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 28 },
   card: {
     flexDirection: 'row',
-    borderRadius: 22,
+    borderRadius: 20,
+    borderCurve: 'continuous',
     overflow: 'hidden',
     marginBottom: 12,
-    elevation: 6,
+    borderWidth: StyleSheet.hairlineWidth,
+    elevation: 4,
     shadowColor: '#000',
-    shadowOpacity: 0.16,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.12,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 3 },
   },
   swatchBar: { width: 6 },
   cardBody: { flex: 1 },

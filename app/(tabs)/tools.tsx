@@ -15,6 +15,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AboutModal } from '@/src/components/AboutModal';
 import { BayContactsModal } from '@/src/components/BayContactsModal';
+import {
+  AppleLargeHeader,
+  GlassIconButton,
+  GlassScreenEnter,
+  GlassSegmentedControl,
+} from '@/src/components/AppleGlass';
 import { BrandLogo } from '@/src/components/BrandLogo';
 import { ExportModal } from '@/src/components/ExportModal';
 import { showGridToast } from '@/src/components/GridToast';
@@ -303,37 +309,6 @@ export default function ToolsScreen() {
     ]);
   };
 
-  const tabButton = (key: ToolsTab, label: string, icon: keyof typeof Ionicons.glyphMap) => {
-    const active = tab === key;
-    return (
-      <TouchableOpacity
-        key={key}
-        onPress={() => setTab(key)}
-        style={[
-          styles.subTab,
-          {
-            backgroundColor: active ? colors.primary : colors.surface,
-            borderColor: active ? colors.primary : colors.border,
-          },
-        ]}
-      >
-        <Ionicons
-          name={icon}
-          size={15}
-          color={active ? colors.primaryText : colors.textSecondary}
-        />
-        <Text
-          style={[
-            styles.subTabText,
-            { color: active ? colors.primaryText : colors.text },
-          ]}
-        >
-          {label}
-        </Text>
-      </TouchableOpacity>
-    );
-  };
-
   const ptwDoneCount = ptwChecks.filter(Boolean).length;
   const ptwAllChecked = ptwDoneCount === PTW_ITEMS.length;
   const ptwProgressPct = Math.round((ptwDoneCount / PTW_ITEMS.length) * 100);
@@ -343,77 +318,40 @@ export default function ToolsScreen() {
       edges={['top', 'left', 'right']}
       style={[styles.root, { backgroundColor: colors.bg }]}
     >
-      <View style={styles.header}>
-        <View style={styles.headerTitleGroup}>
-          <BrandLogo size={38} />
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
-              Field Tools
-            </Text>
-            <Text style={[styles.subtitle, { color: colors.textMuted }]} numberOfLines={1}>
-              Offline POWERGRID toolkit
-            </Text>
-          </View>
-        </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
-          <TouchableOpacity
-            onPress={() => setAboutVisible(true)}
-            accessibilityLabel="About GridTrace"
-            style={[
-              styles.freeBadge,
-              {
-                width: 38,
-                height: 38,
-                paddingHorizontal: 0,
-                paddingVertical: 0,
-                borderRadius: 19,
-                alignItems: 'center',
-                justifyContent: 'center',
-                backgroundColor: colors.surface,
-                borderWidth: 1,
-                borderColor: colors.border,
-              },
-            ]}
-          >
-            <Ionicons name="information-circle-outline" size={20} color={colors.primary} />
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={() => setHelpVisible(true)}
-            accessibilityLabel="Tools Help Guide"
-            style={[
-              styles.freeBadge,
-              {
-                width: 38,
-                height: 38,
-                paddingHorizontal: 0,
-                paddingVertical: 0,
-                borderRadius: 19,
-                alignItems: 'center',
-                justifyContent: 'center',
-                backgroundColor: colors.surface,
-                borderWidth: 1,
-                borderColor: colors.border,
-              },
-            ]}
-          >
-            <Ionicons name="help-circle-outline" size={20} color={colors.primary} />
-          </TouchableOpacity>
-        </View>
-      </View>
+      <AppleLargeHeader
+        title="Tools"
+        subtitle="Offline POWERGRID toolkit"
+        leading={<BrandLogo size={36} />}
+        trailing={
+          <>
+            <GlassIconButton
+              icon="information-circle-outline"
+              onPress={() => setAboutVisible(true)}
+              accessibilityLabel="About GridTrace"
+            />
+            <GlassIconButton
+              icon="help-circle-outline"
+              onPress={() => setHelpVisible(true)}
+              accessibilityLabel="Tools Help Guide"
+            />
+          </>
+        }
+      />
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.subTabScroll}
-        contentContainerStyle={styles.subTabRow}
-      >
-        {tabButton('dispatch', 'Trip Alert', 'flash')}
-        {tabButton('ptw', 'Safety', 'shield-checkmark')}
-        {tabButton('calc', 'Calc', 'calculator')}
-        {tabButton('export', 'Export', 'download')}
-      </ScrollView>
+      {/* Authentic Apple iOS 26 animated sliding Liquid Glass Segmented Control */}
+      <GlassSegmentedControl
+        value={tab}
+        onChange={setTab}
+        options={[
+          { key: 'dispatch', label: 'Trip', icon: 'flash' },
+          { key: 'ptw', label: 'Safety', icon: 'shield-checkmark' },
+          { key: 'calc', label: 'Calc', icon: 'calculator' },
+          { key: 'export', label: 'Export', icon: 'download' },
+        ]}
+      />
 
       <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
+        <GlassScreenEnter triggerKey={tab}>
         {settings.keepScreenSimple && (
           <View
             style={[
@@ -1481,6 +1419,7 @@ export default function ToolsScreen() {
             </TouchableOpacity>
           </>
         )}
+        </GlassScreenEnter>
       </ScrollView>
 
       <PowergridFieldHubModal
@@ -1594,44 +1533,49 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     fontWeight: '800',
   },
-  subTabScroll: {
-    maxHeight: 48,
-    marginBottom: 8,
-  },
-  subTabRow: {
+  segmentedTrack: {
     flexDirection: 'row',
-    paddingHorizontal: 16,
-    gap: 8,
     alignItems: 'center',
+    marginHorizontal: 16,
+    marginBottom: 10,
+    padding: 3,
+    borderRadius: 12,
+    borderCurve: 'continuous',
+    gap: 2,
   },
   subTab: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    height: 38,
-    paddingHorizontal: 15,
-    borderRadius: 19,
-    borderWidth: 1,
+    gap: 4,
+    height: 34,
+    paddingHorizontal: 6,
+    borderRadius: 9,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'transparent',
   },
   subTabText: {
-    fontSize: 12.5,
-    fontWeight: '800',
+    fontSize: 12,
+    fontWeight: '700',
   },
   body: {
     paddingHorizontal: 16,
     paddingBottom: 28,
   },
   card: {
-    borderRadius: 22,
-    borderWidth: 1,
+    borderRadius: 20,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderTopWidth: 1,
     padding: 14,
     marginBottom: 12,
-    elevation: 6,
+    elevation: 4,
     shadowColor: '#000',
-    shadowOpacity: 0.16,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.12,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 3 },
   },
   cardTitle: {
     fontSize: 16,

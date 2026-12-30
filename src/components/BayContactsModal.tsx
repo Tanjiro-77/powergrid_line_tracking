@@ -251,10 +251,11 @@ const styles = StyleSheet.create({
   backdrop: { flex: 1, justifyContent: 'flex-end' },
   dismiss: { flex: 1 },
   sheet: {
-    maxHeight: '88%',
-    borderTopLeftRadius: 30,
-    borderTopRightRadius: 30,
-    borderTopWidth: 1.5,
+    maxHeight: '86%',
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    borderCurve: 'continuous',
+    borderTopWidth: 1,
     paddingBottom: 14,
     shadowColor: '#000',
     shadowOpacity: 0.3,
@@ -317,6 +318,7 @@ const styles = StyleSheet.create({
     gap: 7,
     height: 46,
     borderRadius: 16,
+    borderCurve: 'continuous',
   },
   saveText: { color: '#FFFFFF', fontSize: 14.5, fontWeight: '900' },
 });

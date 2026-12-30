@@ -48,9 +48,9 @@ const CATEGORIES: {
   icon: keyof typeof Ionicons.glyphMap;
   tint: string;
 }[] = [
-  { key: 'tower', label: 'Tower Pin', icon: 'radio-button-on', tint: '#0284C7' },
+  { key: 'tower', label: 'Tower Pin', icon: 'radio-button-on', tint: '#007AFF' },
   { key: 'angle_point', label: 'Angle Diamond', icon: 'git-commit', tint: '#7C3AED' },
-  { key: 'substation', label: 'Substation Sq', icon: 'business', tint: '#0F172A' },
+  { key: 'substation', label: 'Substation Sq', icon: 'business', tint: '#1C1C1E' },
   { key: 'crossing', label: 'Crossing Sign', icon: 'warning', tint: '#D97706' },
 ];
 const SIMPLE_CATEGORIES: {
@@ -59,9 +59,9 @@ const SIMPLE_CATEGORIES: {
   icon: keyof typeof Ionicons.glyphMap;
   tint: string;
 }[] = [
-  { key: 'tower', label: 'Tower', icon: 'radio-button-on', tint: '#0284C7' },
+  { key: 'tower', label: 'Tower', icon: 'radio-button-on', tint: '#007AFF' },
   { key: 'angle_point', label: 'Angle', icon: 'git-commit', tint: '#7C3AED' },
-  { key: 'substation', label: 'Substation', icon: 'business', tint: '#0F172A' },
+  { key: 'substation', label: 'Substation', icon: 'business', tint: '#1C1C1E' },
   { key: 'crossing', label: 'Crossing', icon: 'warning', tint: '#D97706' },
 ];
 const QUICK_TOWER_TYPES = ['DA', 'DB', 'DC', 'DD'] as const;
@@ -1507,7 +1507,7 @@ export function SurveyModal({
               'Engineering Specs',
               'Optional tower class, leg extension, foundation soil & angle details.',
               'construct-outline',
-              '#0284C7',
+              '#007AFF',
               <>
                 <Text style={[styles.label, { color: colors.textMuted, marginTop: 0 }]}>
                   TOWER TYPE
@@ -1956,10 +1956,11 @@ const styles = StyleSheet.create({
   backdrop: { flex: 1, justifyContent: 'flex-end' },
   dismiss: { flex: 1 },
   sheet: {
-    maxHeight: '88%',
-    borderTopLeftRadius: 30,
-    borderTopRightRadius: 30,
-    borderTopWidth: 1.5,
+    maxHeight: '86%',
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    borderCurve: 'continuous',
+    borderTopWidth: 1,
     overflow: 'hidden',
     shadowColor: '#000',
     shadowOpacity: 0.3,
@@ -2244,6 +2245,7 @@ const styles = StyleSheet.create({
     gap: 10,
     minHeight: 56,
     borderRadius: 18,
+    borderCurve: 'continuous',
     paddingHorizontal: 16,
     paddingVertical: 9,
   },

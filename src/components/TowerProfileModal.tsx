@@ -83,8 +83,8 @@ const CATEGORY_META: Record<
     label: 'Tower',
     shortTag: 'TWR',
     icon: 'git-commit',
-    colorDark: '#38BDF8',
-    colorLight: '#0284C7',
+    colorDark: '#0A84FF',
+    colorLight: '#007AFF',
   },
   angle_point: {
     label: 'Angle Point',
@@ -507,8 +507,8 @@ export const TowerProfileModal: React.FC<TowerProfileModalProps> = ({
                       borderWidth: 1.25,
                     }
                   : {
-                      backgroundColor: isDark ? '#1E293B' : '#FFFFFF',
-                      borderColor: isDark ? 'rgba(148,163,184,0.3)' : '#CBD5E1',
+                      backgroundColor: isDark ? '#2C2C2E' : '#FFFFFF',
+                      borderColor: isDark ? 'rgba(255, 255, 255, 0.18)' : '#CBD5E1',
                       borderWidth: 1,
                     },
               ]}
@@ -579,7 +579,7 @@ export const TowerProfileModal: React.FC<TowerProfileModalProps> = ({
                       borderColor: isSelected
                         ? isDark
                           ? '#FFFFFF'
-                          : '#0F172A'
+                          : '#1C1C1E'
                         : 'transparent',
                       borderWidth: isSelected ? 2 : 0,
                     },
@@ -742,7 +742,7 @@ export const TowerProfileModal: React.FC<TowerProfileModalProps> = ({
             <View
               style={[
                 styles.handle,
-                { backgroundColor: isDark ? 'rgba(148,163,184,0.35)' : '#CBD5E1' },
+                { backgroundColor: isDark ? 'rgba(255, 255, 255, 0.18)' : '#CBD5E1' },
               ]}
             />
           </View>
@@ -1393,10 +1393,11 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   sheet: {
-    maxHeight: '88%',
-    borderTopLeftRadius: 30,
-    borderTopRightRadius: 30,
-    borderTopWidth: 1.5,
+    maxHeight: '86%',
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    borderCurve: 'continuous',
+    borderTopWidth: 1,
     borderLeftWidth: 1,
     borderRightWidth: 1,
     overflow: 'hidden',
@@ -1412,8 +1413,8 @@ const styles = StyleSheet.create({
     paddingBottom: 6,
   },
   handle: {
-    width: 42,
-    height: 4,
+    width: 36,
+    height: 4.5,
     borderRadius: 99,
   },
   header: {
@@ -1542,6 +1543,7 @@ const styles = StyleSheet.create({
   },
   chartCard: {
     borderRadius: 16,
+    borderCurve: 'continuous',
     borderWidth: 1,
     paddingTop: 12,
     paddingBottom: 12,

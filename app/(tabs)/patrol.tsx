@@ -15,9 +15,18 @@ import { router, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import {
+  AppleLargeHeader,
+  GlassIconButton,
+  GlassScreenEnter,
+} from '@/src/components/AppleGlass';
 import { BrandLogo } from '@/src/components/BrandLogo';
 import { HelpGuideModal } from '@/src/components/HelpGuideModal';
-import { PATROL_STATUS_LIST, PATROL_STATUS_META } from '@/src/constants/theme';
+import {
+  PATROL_STATUS_DARK_TEXT,
+  PATROL_STATUS_LIST,
+  PATROL_STATUS_META,
+} from '@/src/constants/theme';
 import { useGrid } from '@/src/context/GridContext';
 import { useSettings } from '@/src/context/SettingsContext';
 import { useTheme } from '@/src/context/ThemeContext';
@@ -243,62 +252,39 @@ export default function PatrolScreen() {
       edges={['top', 'left', 'right']}
       style={[styles.root, { backgroundColor: colors.bg }]}
     >
-      <View style={styles.header}>
-        <View style={styles.headerTitleGroup}>
-          <BrandLogo size={38} />
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
-              Patrol Logs
-            </Text>
-            <Text style={[styles.subtitle, { color: colors.textMuted }]} numberOfLines={1}>
-              {hasActiveFilter
-                ? `${filteredLogs.length} of ${stats.total} shown`
-                : `${stats.total} offline ${stats.total === 1 ? 'log' : 'logs'}`}
-            </Text>
-          </View>
-        </View>
-        <View style={styles.headerActions}>
-          <TouchableOpacity
-            onPress={() => setHelpVisible(true)}
-            accessibilityLabel="Patrol help guide"
-            style={[
-              styles.headerBtn,
-              {
-                width: 36,
-                paddingHorizontal: 0,
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
-              },
-            ]}
-          >
-            <Ionicons name="help-circle-outline" size={19} color={colors.primary} />
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={handleExportAllCsv}
-            accessibilityLabel="Export patrol logs CSV"
-            style={[
-              styles.headerBtn,
-              {
-                width: 36,
-                paddingHorizontal: 0,
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
-              },
-            ]}
-          >
-            <Ionicons name="download-outline" size={18} color={colors.primary} />
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={openAddModal}
-            style={[styles.headerBtn, styles.addHeaderBtn]}
-          >
-            <Ionicons name="add" size={18} color="#FFFFFF" />
-            <Text style={[styles.headerBtnText, { color: '#FFFFFF' }]}>Log</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
+      <AppleLargeHeader
+        title="Patrol"
+        subtitle={
+          hasActiveFilter
+            ? `${filteredLogs.length} of ${stats.total} shown`
+            : `${stats.total} offline ${stats.total === 1 ? 'log' : 'logs'}`
+        }
+        leading={<BrandLogo size={36} />}
+        trailing={
+          <>
+            <GlassIconButton
+              icon="help-circle-outline"
+              onPress={() => setHelpVisible(true)}
+              accessibilityLabel="Patrol help guide"
+            />
+            <GlassIconButton
+              icon="download-outline"
+              onPress={handleExportAllCsv}
+              accessibilityLabel="Export patrol logs CSV"
+            />
+            <GlassIconButton
+              icon="add"
+              active
+              size={21}
+              onPress={openAddModal}
+              accessibilityLabel="Add patrol log"
+            />
+          </>
+        }
+      />
 
       {/* Unified Pro Titanium Patrol KPI Bar */}
+      <GlassScreenEnter triggerKey="patrol-kpi">
       <View
         style={[
           styles.statsStrip,
@@ -334,6 +320,7 @@ export default function PatrolScreen() {
           </Text>
         </View>
       </View>
+      </GlassScreenEnter>
 
       {/* Search Logs Input */}
       <View style={styles.searchWrap}>
@@ -442,9 +429,26 @@ export default function PatrolScreen() {
               <Ionicons
                 name={meta.icon as keyof typeof Ionicons.glyphMap}
                 size={13}
-                color={active ? '#FFFFFF' : meta.color}
+                color={
+                  active
+                    ? '#FFFFFF'
+                    : colors.isDark
+                      ? PATROL_STATUS_DARK_TEXT[st]
+                      : meta.color
+                }
               />
-              <Text style={[styles.chipText, { color: active ? '#FFFFFF' : meta.color }]}>
+              <Text
+                style={[
+                  styles.chipText,
+                  {
+                    color: active
+                      ? '#FFFFFF'
+                      : colors.isDark
+                        ? PATROL_STATUS_DARK_TEXT[st]
+                        : meta.color,
+                  },
+                ]}
+              >
                 {meta.label}
               </Text>
               <View
@@ -462,7 +466,13 @@ export default function PatrolScreen() {
                 <Text
                   style={[
                     styles.chipCountText,
-                    { color: active ? '#FFFFFF' : meta.color },
+                    {
+                      color: active
+                        ? '#FFFFFF'
+                        : colors.isDark
+                          ? PATROL_STATUS_DARK_TEXT[st]
+                          : meta.color,
+                    },
                   ]}
                 >
                   {count}
@@ -526,6 +536,7 @@ export default function PatrolScreen() {
         }
         renderItem={({ item }) => {
           const meta = PATROL_STATUS_META[item.status];
+          const statusFg = colors.isDark ? PATROL_STATUS_DARK_TEXT[item.status] : meta.color;
           return (
             <View
               style={[
@@ -545,9 +556,9 @@ export default function PatrolScreen() {
                     <Ionicons
                       name={meta.icon as keyof typeof Ionicons.glyphMap}
                       size={12}
-                      color={meta.color}
+                      color={statusFg}
                     />
-                    <Text style={[styles.statusText, { color: meta.color }]}>
+                    <Text style={[styles.statusText, { color: statusFg }]}>
                       {meta.label}
                     </Text>
                   </View>
@@ -924,9 +935,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginHorizontal: 16,
     marginBottom: 10,
-    paddingVertical: 10,
-    borderRadius: 16,
-    borderWidth: 1,
+    paddingVertical: 11,
+    borderRadius: 18,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderTopWidth: 1,
   },
   statValue: {
     fontSize: 18,
@@ -990,15 +1003,17 @@ const styles = StyleSheet.create({
   list: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 28 },
   card: {
     flexDirection: 'row',
-    borderRadius: 22,
-    borderWidth: 1,
+    borderRadius: 20,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderTopWidth: 1,
     overflow: 'hidden',
     marginBottom: 12,
-    elevation: 6,
+    elevation: 4,
     shadowColor: '#000',
-    shadowOpacity: 0.16,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.12,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 3 },
   },
   stripe: { width: 5 },
   cardBody: { flex: 1, paddingTop: 11 },

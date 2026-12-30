@@ -70,8 +70,8 @@ const TOUR_SLIDES: TourSlide[] = [
     icon: 'map',
     cornerTopIcon: 'layers',
     cornerBottomIcon: 'locate',
-    accentLight: '#0284C7',
-    accentDark: '#38BDF8',
+    accentLight: '#007AFF',
+    accentDark: '#0A84FF',
     softLight: '#E0F2FE',
     softDark: 'rgba(56, 189, 248, 0.16)',
     title: 'Offline EHV Map',
@@ -293,7 +293,7 @@ export function WelcomeTourModal({
                 width: cardWidth,
                 maxHeight: maxCardHeight,
                 backgroundColor: colors.surface,
-                borderColor: colors.isDark ? 'rgba(148, 163, 184, 0.22)' : colors.border,
+                borderColor: colors.isDark ? 'rgba(255, 255, 255, 0.14)' : colors.border,
                 shadowColor: colors.shadow,
                 opacity: enterAnim,
                 transform: [{ scale: cardScale }],
@@ -515,7 +515,7 @@ export function WelcomeTourModal({
                               styles.featurePill,
                               {
                                 backgroundColor: colors.isDark
-                                  ? 'rgba(30, 41, 59, 0.72)'
+                                  ? 'rgba(44, 44, 46, 0.72)'
                                   : colors.bg,
                                 borderColor: colors.isDark
                                   ? 'rgba(148, 163, 184, 0.18)'
@@ -796,6 +796,7 @@ const styles = StyleSheet.create({
   },
   card: {
     borderRadius: 26,
+    borderCurve: 'continuous',
     borderWidth: 1,
     overflow: 'hidden',
     elevation: 14,

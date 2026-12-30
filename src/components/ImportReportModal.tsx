@@ -311,6 +311,7 @@ const styles = StyleSheet.create({
   },
   card: {
     borderRadius: 28,
+    borderCurve: 'continuous',
     borderWidth: 1.25,
     padding: 16,
     shadowColor: '#000',

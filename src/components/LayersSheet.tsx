@@ -14,6 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BrandLogo } from '@/src/components/BrandLogo';
 import { VOLTAGE_FILTERS } from '@/src/constants/theme';
+import { getReadableOnColor } from '@/src/constants/theme';
 import { useTheme } from '@/src/context/ThemeContext';
 import { setAllLinesVisibility, updateLineVisibility } from '@/src/db/database';
 import {
@@ -362,10 +363,10 @@ export function LayersSheet({
                       <View
                         style={[
                           styles.voltageBadge,
-                          { backgroundColor: `${line.color}22`, borderColor: line.color },
+                          { backgroundColor: line.color, borderColor: line.color },
                         ]}
                       >
-                        <Text style={[styles.voltageText, { color: line.color }]}>
+                        <Text style={[styles.voltageText, { color: getReadableOnColor(line.color) }]}>
                           {line.voltageLabel}
                           {line.circuitType !== 'UNKNOWN' ? ` ${line.circuitType}` : ''}
                         </Text>
@@ -419,9 +420,10 @@ const styles = StyleSheet.create({
   },
   sheet: {
     maxHeight: '84%',
-    borderTopLeftRadius: 30,
-    borderTopRightRadius: 30,
-    borderTopWidth: 1.5,
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    borderCurve: 'continuous',
+    borderTopWidth: 1,
     paddingBottom: 20,
     shadowColor: '#000',
     shadowOpacity: 0.3,
@@ -430,8 +432,8 @@ const styles = StyleSheet.create({
     elevation: 20,
   },
   handle: {
-    width: 42,
-    height: 4,
+    width: 36,
+    height: 4.5,
     borderRadius: 2,
     alignSelf: 'center',
     marginTop: 10,
@@ -658,6 +660,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderStyle: 'dashed',
     borderRadius: 16,
+    borderCurve: 'continuous',
     padding: 20,
     alignItems: 'center',
     gap: 9,

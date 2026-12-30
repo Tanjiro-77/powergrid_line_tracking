@@ -15,7 +15,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BrandLogo } from '@/src/components/BrandLogo';
-import { PATROL_STATUS_LIST, PATROL_STATUS_META } from '@/src/constants/theme';
+import {
+  getReadableOnColor,
+  PATROL_STATUS_DARK_TEXT,
+  PATROL_STATUS_LIST,
+  PATROL_STATUS_META,
+} from '@/src/constants/theme';
 import { useTheme } from '@/src/context/ThemeContext';
 import { addPatrolLog, getTowerPatrolLogs } from '@/src/db/database';
 import { LatLng, PatrolLog, PatrolStatus, Tower } from '@/src/types/grid';
@@ -37,15 +42,6 @@ interface TowerSheetProps {
   onEditTower?: (tower: Tower) => void;
   onDeleteTower?: (tower: Tower) => void;
 }
-
-const DARK_STATUS_TEXT_COLOR: Record<PatrolStatus, string> = {
-  OK: '#34D399',
-  'Tripping/Flashover': '#F87171',
-  'RoW/Tree': '#FBBF24',
-  Foundation: '#C4B5FD',
-  'Insulator/Hardware': '#FB923C',
-  'Crossing Check': '#38BDF8',
-};
 
 export function TowerSheet({
   tower,
@@ -94,6 +90,10 @@ export function TowerSheet({
   const ddText = formatDD(tower.latitude, tower.longitude);
   const dmsText = formatDMS(tower.latitude, tower.longitude);
   const accent = tower.lineColor || colors.primary;
+  const badgeFg = getReadableOnColor(accent);
+  const innerCardBg = colors.isDark ? '#2C2C2E' : '#F2F2F7';
+  const innerBorder = colors.isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(60, 60, 67, 0.12)';
+  const labelInk = colors.isDark ? 'rgba(235, 235, 245, 0.78)' : '#48484A';
 
   const copyText = async (value: string, key: 'dd' | 'dms') => {
     await Clipboard.setStringAsync(value);
@@ -218,10 +218,10 @@ export function TowerSheet({
                 <View
                   style={[
                     styles.voltageBadge,
-                    { backgroundColor: `${accent}22`, borderColor: accent },
+                    { backgroundColor: accent, borderColor: accent },
                   ]}
                 >
-                  <Text style={[styles.voltageText, { color: accent }]}>
+                  <Text style={[styles.voltageText, { color: badgeFg }]}>
                     {tower.voltageLabel || 'EHV'}
                     {tower.circuitType && tower.circuitType !== 'UNKNOWN'
                       ? ` ${tower.circuitType}`
@@ -265,53 +265,50 @@ export function TowerSheet({
             </View>
           </View>
 
-          {/* Quick-stats KPI pill strip */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.kpiStrip}
-            style={styles.kpiScroll}
-          >
+          {/* Responsive 2x2 Apple Glass KPI grid — zero horizontal clipping or hidden stats */}
+          <View style={styles.kpiGrid}>
             {kpiItems.map((item) => (
               <View
                 key={item.label}
                 style={[
                   styles.kpiPill,
                   {
-                    backgroundColor: colors.bg,
-                    borderColor: colors.border,
+                    backgroundColor: innerCardBg,
+                    borderColor: innerBorder,
                   },
                 ]}
               >
                 <View style={styles.kpiLabelRow}>
-                  <Ionicons name={item.icon} size={11} color={accent} />
-                  <Text style={[styles.kpiLabel, { color: colors.textMuted }]}>
+                  <Ionicons name={item.icon} size={12} color={colors.primary} />
+                  <Text style={[styles.kpiLabel, { color: labelInk }]} numberOfLines={1}>
                     {item.label}
                   </Text>
                 </View>
                 <Text
                   style={[styles.kpiValue, { color: colors.text }]}
                   numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.82}
                 >
                   {item.value}
                 </Text>
               </View>
             ))}
-          </ScrollView>
+          </View>
 
           {/* Sequential patrolling controls */}
           <View style={[styles.navRow, { borderColor: colors.border }]}>
             <TouchableOpacity
               onPress={() => onNavigateAdjacent('prev')}
-              style={[styles.adjBtn, { backgroundColor: colors.bg, borderColor: colors.border }]}
+              style={[styles.adjBtn, { backgroundColor: innerCardBg, borderColor: innerBorder }]}
               activeOpacity={0.75}
             >
               <Ionicons name="chevron-back" size={18} color={colors.primary} />
-              <Text style={[styles.adjText, { color: colors.text }]}>Prev Tower</Text>
+              <Text style={[styles.adjText, { color: colors.text }]}>Prev</Text>
             </TouchableOpacity>
 
             <View style={styles.gpsBox}>
-              <Text style={[styles.gpsLabel, { color: colors.textMuted }]}>FROM GPS</Text>
+              <Text style={[styles.gpsLabel, { color: labelInk }]}>FROM GPS</Text>
               <Text style={[styles.gpsVal, { color: colors.primary }]}>
                 {gpsDistanceM !== null ? formatDistance(gpsDistanceM) : 'No GPS'}
               </Text>
@@ -319,10 +316,10 @@ export function TowerSheet({
 
             <TouchableOpacity
               onPress={() => onNavigateAdjacent('next')}
-              style={[styles.adjBtn, { backgroundColor: colors.bg, borderColor: colors.border }]}
+              style={[styles.adjBtn, { backgroundColor: innerCardBg, borderColor: innerBorder }]}
               activeOpacity={0.75}
             >
-              <Text style={[styles.adjText, { color: colors.text }]}>Next Tower</Text>
+              <Text style={[styles.adjText, { color: colors.text }]}>Next</Text>
               <Ionicons name="chevron-forward" size={18} color={colors.primary} />
             </TouchableOpacity>
           </View>
@@ -359,17 +356,17 @@ export function TowerSheet({
                 }
                 style={[
                   styles.actionTile,
-                  { backgroundColor: colors.bg, borderColor: colors.border },
+                  { backgroundColor: innerCardBg, borderColor: innerBorder },
                 ]}
                 activeOpacity={0.75}
               >
                 <View style={[styles.tileIconWrap, { backgroundColor: 'rgba(22, 163, 74, 0.14)' }]}>
-                  <Ionicons name="logo-whatsapp" size={18} color="#16A34A" />
+                  <Ionicons name="logo-whatsapp" size={18} color="#248A3D" />
                 </View>
                 <Text style={[styles.tileTitle, { color: colors.text }]} numberOfLines={1}>
                   Share
                 </Text>
-                <Text style={[styles.tileSub, { color: colors.textMuted }]} numberOfLines={1}>
+                <Text style={[styles.tileSub, { color: labelInk }]} numberOfLines={1}>
                   WhatsApp
                 </Text>
               </TouchableOpacity>
@@ -379,7 +376,7 @@ export function TowerSheet({
                 disabled={elevLoading}
                 style={[
                   styles.actionTile,
-                  { backgroundColor: colors.bg, borderColor: colors.border },
+                  { backgroundColor: innerCardBg, borderColor: innerBorder },
                 ]}
                 activeOpacity={0.75}
               >
@@ -393,7 +390,7 @@ export function TowerSheet({
                 <Text style={[styles.tileTitle, { color: colors.text }]} numberOfLines={1}>
                   {fetchedElevM !== null ? `${Math.round(fetchedElevM)} m` : 'Height RL'}
                 </Text>
-                <Text style={[styles.tileSub, { color: colors.textMuted }]} numberOfLines={1}>
+                <Text style={[styles.tileSub, { color: labelInk }]} numberOfLines={1}>
                   {fetchedElevM !== null ? 'MSL (DEM)' : 'Check'}
                 </Text>
               </TouchableOpacity>
@@ -402,7 +399,7 @@ export function TowerSheet({
                 onPress={() => copyText(ddText, 'dd')}
                 style={[
                   styles.actionTile,
-                  { backgroundColor: colors.bg, borderColor: colors.border },
+                  { backgroundColor: innerCardBg, borderColor: innerBorder },
                 ]}
                 activeOpacity={0.75}
               >
@@ -412,7 +409,7 @@ export function TowerSheet({
                 <Text style={[styles.tileTitle, { color: colors.text }]} numberOfLines={1}>
                   {copiedKey === 'dd' ? 'Copied!' : 'Copy GPS'}
                 </Text>
-                <Text style={[styles.tileSub, { color: colors.textMuted }]} numberOfLines={1}>
+                <Text style={[styles.tileSub, { color: labelInk }]} numberOfLines={1}>
                   DD Format
                 </Text>
               </TouchableOpacity>
@@ -423,7 +420,7 @@ export function TowerSheet({
               <View
                 style={[
                   styles.manageCard,
-                  { backgroundColor: colors.bg, borderColor: colors.border },
+                  { backgroundColor: innerCardBg, borderColor: innerBorder },
                 ]}
               >
                 {onEditTower && (
@@ -470,19 +467,19 @@ export function TowerSheet({
             <View
               style={[
                 styles.coordCard,
-                { backgroundColor: colors.bg, borderColor: colors.border },
+                { backgroundColor: innerCardBg, borderColor: innerBorder },
               ]}
             >
               <View style={styles.coordRow}>
                 <View style={{ flex: 1 }}>
-                  <Text style={[styles.coordLabel, { color: colors.textMuted }]}>
+                  <Text style={[styles.coordLabel, { color: labelInk }]}>
                     DECIMAL DEGREES (DD)
                   </Text>
                   <Text style={[styles.coordVal, { color: colors.text }]}>{ddText}</Text>
                 </View>
                 <TouchableOpacity
                   onPress={() => copyText(ddText, 'dd')}
-                  style={[styles.copyBtn, { backgroundColor: colors.surfaceAlt }]}
+                  style={[styles.copyBtn, { backgroundColor: colors.surface }]}
                 >
                   <Ionicons
                     name={copiedKey === 'dd' ? 'checkmark' : 'copy-outline'}
@@ -499,17 +496,17 @@ export function TowerSheet({
                   </Text>
                 </TouchableOpacity>
               </View>
-              <View style={[styles.divider, { backgroundColor: colors.border }]} />
+              <View style={[styles.divider, { backgroundColor: colors.separator }]} />
               <View style={styles.coordRow}>
                 <View style={{ flex: 1 }}>
-                  <Text style={[styles.coordLabel, { color: colors.textMuted }]}>
+                  <Text style={[styles.coordLabel, { color: labelInk }]}>
                     DEG MIN SEC (DMS)
                   </Text>
                   <Text style={[styles.coordVal, { color: colors.text }]}>{dmsText}</Text>
                 </View>
                 <TouchableOpacity
                   onPress={() => copyText(dmsText, 'dms')}
-                  style={[styles.copyBtn, { backgroundColor: colors.surfaceAlt }]}
+                  style={[styles.copyBtn, { backgroundColor: colors.surface }]}
                 >
                   <Ionicons
                     name={copiedKey === 'dms' ? 'checkmark' : 'copy-outline'}
@@ -531,13 +528,13 @@ export function TowerSheet({
             {/* Recognized PGCIL attributes */}
             {recognizedFields.length > 0 && (
               <>
-                <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>
+                <Text style={[styles.sectionTitle, { color: labelInk }]}>
                   TOWER SPECIFICATIONS
                 </Text>
                 <View
                   style={[
                     styles.table,
-                    { backgroundColor: colors.bg, borderColor: colors.border },
+                    { backgroundColor: innerCardBg, borderColor: innerBorder },
                   ]}
                 >
                   {recognizedFields.map((f, i) => (
@@ -547,11 +544,11 @@ export function TowerSheet({
                         styles.tableRow,
                         i < recognizedFields.length - 1 && {
                           borderBottomWidth: StyleSheet.hairlineWidth,
-                          borderBottomColor: colors.border,
+                          borderBottomColor: colors.separator,
                         },
                       ]}
                     >
-                      <Text style={[styles.tKey, { color: colors.textMuted }]}>{f.label}</Text>
+                      <Text style={[styles.tKey, { color: labelInk }]}>{f.label}</Text>
                       <Text style={[styles.tVal, { color: colors.text }]}>{f.value}</Text>
                     </View>
                   ))}
@@ -560,7 +557,7 @@ export function TowerSheet({
             )}
 
             {/* Quick Offline Patrol Tagging */}
-            <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>
+            <Text style={[styles.sectionTitle, { color: labelInk }]}>
               QUICK OFFLINE PATROL TAG
             </Text>
             <Text style={[styles.patrolHelper, { color: colors.textSecondary }]}>
@@ -569,7 +566,7 @@ export function TowerSheet({
             <View
               style={[
                 styles.patrolBox,
-                { backgroundColor: colors.bg, borderColor: colors.border },
+                { backgroundColor: innerCardBg, borderColor: innerBorder },
               ]}
             >
               <View style={styles.tagGrid}>
@@ -579,7 +576,7 @@ export function TowerSheet({
                   const chipFg = active
                     ? '#FFFFFF'
                     : colors.isDark
-                      ? DARK_STATUS_TEXT_COLOR[st]
+                      ? PATROL_STATUS_DARK_TEXT[st]
                       : meta.color;
                   return (
                     <TouchableOpacity
@@ -597,7 +594,7 @@ export function TowerSheet({
                           borderColor: active
                             ? meta.color
                             : colors.isDark
-                              ? DARK_STATUS_TEXT_COLOR[st]
+                              ? PATROL_STATUS_DARK_TEXT[st]
                               : `${meta.color}99`,
                           borderWidth: active ? 1.5 : 1,
                         },
@@ -627,8 +624,8 @@ export function TowerSheet({
                 style={[
                   styles.remarkInput,
                   {
-                    backgroundColor: colors.surface,
-                    borderColor: colors.border,
+                    backgroundColor: colors.isDark ? '#1C1C1E' : '#FFFFFF',
+                    borderColor: innerBorder,
                     color: colors.text,
                   },
                 ]}
@@ -656,34 +653,34 @@ export function TowerSheet({
             {/* Recent patrol history for this tower */}
             {recentLogs.length > 0 && (
               <>
-                <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>
+                <Text style={[styles.sectionTitle, { color: labelInk }]}>
                   RECENT LOGS AT THIS TOWER
                 </Text>
                 {recentLogs.map((log) => {
                   const statusColor = colors.isDark
-                    ? DARK_STATUS_TEXT_COLOR[log.status] || colors.primary
+                    ? PATROL_STATUS_DARK_TEXT[log.status] || colors.primary
                     : PATROL_STATUS_META[log.status]?.color || colors.primary;
                   return (
                     <View
                       key={log.id}
                       style={[
                         styles.logItem,
-                        { backgroundColor: colors.bg, borderColor: colors.border },
+                        { backgroundColor: innerCardBg, borderColor: innerBorder },
                       ]}
                     >
-                      <View style={styles.logTop}>
+                      <View style={[styles.logTop, { flexWrap: 'wrap', gap: 4 }]}>
                         <View style={styles.logStatusRow}>
                           <View style={[styles.logDot, { backgroundColor: statusColor }]} />
                           <Text style={[styles.logStatus, { color: statusColor }]}>
                             {log.status}
                           </Text>
                         </View>
-                        <Text style={[styles.logDate, { color: colors.textMuted }]}>
+                        <Text style={[styles.logDate, { color: labelInk }]}>
                           {new Date(log.createdAt).toLocaleString()}
                         </Text>
                       </View>
                       {log.remark ? (
-                        <Text style={[styles.logRemark, { color: colors.textSecondary }]}>
+                        <Text style={[styles.logRemark, { color: colors.text }]}>
                           {log.remark}
                         </Text>
                       ) : null}
@@ -701,8 +698,8 @@ export function TowerSheet({
                   style={[
                     styles.attrToggleBtn,
                     {
-                      backgroundColor: colors.bg,
-                      borderColor: colors.border,
+                      backgroundColor: innerCardBg,
+                      borderColor: innerBorder,
                       borderBottomLeftRadius: showAllAttrs ? 0 : 12,
                       borderBottomRightRadius: showAllAttrs ? 0 : 12,
                     },
@@ -725,7 +722,7 @@ export function TowerSheet({
                   <View
                     style={[
                       styles.attrTable,
-                      { backgroundColor: colors.bg, borderColor: colors.border },
+                      { backgroundColor: innerCardBg, borderColor: innerBorder },
                     ]}
                   >
                     {tower.attributes.map((attr, i) => (
@@ -735,11 +732,11 @@ export function TowerSheet({
                           styles.tableRow,
                           i < tower.attributes.length - 1 && {
                             borderBottomWidth: StyleSheet.hairlineWidth,
-                            borderBottomColor: colors.border,
+                            borderBottomColor: colors.separator,
                           },
                         ]}
                       >
-                        <Text style={[styles.tKey, { color: colors.textMuted }]}>{attr.key}</Text>
+                        <Text style={[styles.tKey, { color: labelInk }]}>{attr.key}</Text>
                         <Text style={[styles.tVal, { color: colors.text }]}>{attr.value}</Text>
                       </View>
                     ))}
@@ -763,10 +760,11 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   sheet: {
-    maxHeight: '88%',
-    borderTopLeftRadius: 30,
-    borderTopRightRadius: 30,
-    borderTopWidth: 1.5,
+    maxHeight: '86%',
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    borderCurve: 'continuous',
+    borderTopWidth: 1,
     paddingBottom: 18,
     shadowColor: '#000',
     shadowOpacity: 0.3,
@@ -775,8 +773,8 @@ const styles = StyleSheet.create({
     elevation: 20,
   },
   handle: {
-    width: 42,
-    height: 4,
+    width: 36,
+    height: 4.5,
     borderRadius: 2,
     alignSelf: 'center',
     marginTop: 10,
@@ -841,35 +839,36 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  kpiScroll: {
-    flexGrow: 0,
-    marginTop: 6,
-    marginBottom: 8,
-  },
-  kpiStrip: {
+  kpiGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
     paddingHorizontal: 18,
     gap: 8,
+    marginTop: 6,
+    marginBottom: 10,
   },
   kpiPill: {
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-    borderRadius: 16,
-    borderWidth: 1,
-    minWidth: 86,
+    flexBasis: '47%',
+    flexGrow: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 14,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
   },
   kpiLabelRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 5,
   },
   kpiLabel: {
-    fontSize: 10,
-    fontWeight: '800',
+    fontSize: 10.5,
+    fontWeight: '700',
     textTransform: 'uppercase',
-    letterSpacing: 0.5,
+    letterSpacing: 0.45,
   },
   kpiValue: {
-    fontSize: 13.5,
+    fontSize: 15,
     fontWeight: '800',
     marginTop: 2,
     fontVariant: ['tabular-nums'],
@@ -923,6 +922,7 @@ const styles = StyleSheet.create({
     gap: 8,
     height: 50,
     borderRadius: 16,
+    borderCurve: 'continuous',
     marginBottom: 10,
   },
   primaryCtaText: {
@@ -980,6 +980,7 @@ const styles = StyleSheet.create({
     gap: 8,
     padding: 6,
     borderRadius: 16,
+    borderCurve: 'continuous',
     borderWidth: 1,
     marginBottom: 12,
   },
@@ -1112,6 +1113,7 @@ const styles = StyleSheet.create({
     gap: 7,
     height: 45,
     borderRadius: 14,
+    borderCurve: 'continuous',
   },
   saveTagText: {
     fontSize: 14,

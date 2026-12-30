@@ -51,40 +51,48 @@ const LEAFLET_HTML = `<!DOCTYPE html>
   html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0B1220; font-family: -apple-system, Roboto, sans-serif; }
   .leaflet-container { background: #0B1220; font-family: -apple-system, Roboto, sans-serif; }
   .leaflet-control-attribution {
-    background: rgba(12,18,30,0.72) !important;
-    color: rgba(226,232,240,0.88) !important;
+    background: rgba(20, 20, 22, 0.72) !important;
+    backdrop-filter: blur(18px) saturate(180%);
+    -webkit-backdrop-filter: blur(18px) saturate(180%);
+    color: rgba(235, 235, 245, 0.85) !important;
     font-size: 9px !important;
     padding: 2px 7px !important;
-    border-radius: 6px 0 0 0 !important;
+    border-radius: 8px 0 0 0 !important;
+    border-top: 0.5px solid rgba(255, 255, 255, 0.16);
+    border-left: 0.5px solid rgba(255, 255, 255, 0.16);
     margin: 0 !important;
   }
-  .leaflet-control-attribution a { color: rgba(147,197,253,0.95) !important; }
+  .leaflet-control-attribution a { color: rgba(100, 181, 246, 0.95) !important; }
   .leaflet-control-zoom {
-    border: 1px solid rgba(255,255,255,0.2) !important;
-    border-radius: 14px !important;
+    border: 0.5px solid rgba(255, 255, 255, 0.22) !important;
+    border-top: 1px solid rgba(255, 255, 255, 0.34) !important;
+    border-radius: 19px !important;
     overflow: hidden;
-    box-shadow: 0 4px 14px rgba(0,0,0,0.35) !important;
+    backdrop-filter: blur(22px) saturate(180%);
+    -webkit-backdrop-filter: blur(22px) saturate(180%);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
     margin: 0 0 68px 10px !important;
   }
   .leaflet-control-zoom a {
-    width: 36px !important;
-    height: 36px !important;
-    line-height: 35px !important;
+    width: 38px !important;
+    height: 38px !important;
+    line-height: 37px !important;
     font-size: 18px !important;
-    font-weight: 700 !important;
-    background: rgba(14,22,40,0.72) !important;
-    color: #F8FAFC !important;
-    border-bottom: 1px solid rgba(255,255,255,0.14) !important;
+    font-weight: 600 !important;
+    background: rgba(28, 28, 30, 0.78) !important;
+    color: #FFFFFF !important;
+    border-bottom: 0.5px solid rgba(255, 255, 255, 0.14) !important;
   }
   .leaflet-control-zoom a:last-child { border-bottom: none !important; }
   .light-ui .leaflet-control-zoom {
-    border: 1px solid rgba(255,255,255,0.92) !important;
-    box-shadow: 0 8px 22px rgba(15,23,42,0.16), inset 0 1px 0 rgba(255,255,255,0.95) !important;
+    border: 0.5px solid rgba(0, 0, 0, 0.12) !important;
+    border-top: 1px solid rgba(255, 255, 255, 0.96) !important;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.14) !important;
   }
   .light-ui .leaflet-control-zoom a {
-    background: rgba(255,255,255,0.78) !important;
-    color: #0F172A !important;
-    border-bottom: 1px solid rgba(15,23,42,0.08) !important;
+    background: rgba(255, 255, 255, 0.84) !important;
+    color: #000000 !important;
+    border-bottom: 0.5px solid rgba(60, 60, 67, 0.16) !important;
   }
   .light-ui, .light-ui .leaflet-container { background: #E2E8F0; }
 

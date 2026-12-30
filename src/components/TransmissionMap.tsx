@@ -843,14 +843,15 @@ const styles = StyleSheet.create({
     padding: 28,
   },
   fallbackTitle: {
-    fontSize: 20,
-    fontWeight: '800',
+    fontSize: 21,
+    fontWeight: '700',
+    letterSpacing: -0.4,
     marginBottom: 8,
   },
   fallbackSub: {
     fontSize: 14,
     textAlign: 'center',
-    lineHeight: 21,
+    lineHeight: 20,
   },
   crosshairWrap: {
     position: 'absolute',
