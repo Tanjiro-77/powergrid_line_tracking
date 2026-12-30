@@ -11,11 +11,13 @@ import {
   View,
 } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
+import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { GlassGrabber } from '@/src/components/AppleGlass';
 import { BrandLogo } from '@/src/components/BrandLogo';
+import { showGridToast } from '@/src/components/GridToast';
 import {
   getReadableOnColor,
   PATROL_STATUS_DARK_TEXT,
@@ -23,8 +25,9 @@ import {
   PATROL_STATUS_META,
 } from '@/src/constants/theme';
 import { useTheme } from '@/src/context/ThemeContext';
-import { addPatrolLog, getTowerPatrolLogs } from '@/src/db/database';
-import { LatLng, PatrolLog, PatrolStatus, Tower } from '@/src/types/grid';
+import { addPatrolLog, getTowerPatrolLogs, getTowerPhotos } from '@/src/db/database';
+import { LatLng, PatrolLog, PatrolStatus, Tower, TowerPhoto } from '@/src/types/grid';
+import { pickAndAttachTowerPhoto, removeTowerPhoto } from '@/src/utils/photoAttachments';
 import {
   fetchFreeElevationM,
   formatDD,
@@ -62,6 +65,9 @@ export function TowerSheet({
   const [fetchedElevM, setFetchedElevM] = useState<number | null>(null);
   const [elevLoading, setElevLoading] = useState(false);
   const [showAllAttrs, setShowAllAttrs] = useState(false);
+  const [photos, setPhotos] = useState<TowerPhoto[]>([]);
+  const [attachingPhoto, setAttachingPhoto] = useState(false);
+  const [previewPhoto, setPreviewPhoto] = useState<TowerPhoto | null>(null);
 
   useEffect(() => {
     if (!tower || !visible) return;
@@ -69,6 +75,7 @@ export function TowerSheet({
     setCopiedKey(null);
     setFetchedElevM(null);
     setShowAllAttrs(false);
+    setPreviewPhoto(null);
     getTowerPatrolLogs(tower.id, 4)
       .then((logs) => {
         setRecentLogs(logs);
@@ -76,7 +83,43 @@ export function TowerSheet({
         else setSelectedStatus('OK');
       })
       .catch(() => setRecentLogs([]));
+    getTowerPhotos(tower.id)
+      .then(setPhotos)
+      .catch(() => setPhotos([]));
   }, [tower?.id, visible]);
+
+  const handleAttachPhoto = async () => {
+    if (!tower || attachingPhoto) return;
+    setAttachingPhoto(true);
+    try {
+      const saved = await pickAndAttachTowerPhoto(tower, {
+        caption: remark.trim() || `${tower.voltageLabel || ''} Loc ${tower.locNo || tower.name}`,
+      });
+      if (saved) {
+        setPhotos((prev) => [saved, ...prev]);
+        showGridToast('Photo attached offline', 'success');
+      }
+    } catch (err: any) {
+      Alert.alert('Photo Error', err?.message || 'Could not attach image.');
+    } finally {
+      setAttachingPhoto(false);
+    }
+  };
+
+  const handleDeletePhoto = (photo: TowerPhoto) => {
+    Alert.alert('Delete Photo', 'Remove this photo from local device storage?', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          await removeTowerPhoto(photo);
+          setPhotos((prev) => prev.filter((p) => p.id !== photo.id));
+          setPreviewPhoto(null);
+        },
+      },
+    ]);
+  };
 
   const gpsDistanceM = useMemo(() => {
     if (!tower || !userLocation) return null;
@@ -555,6 +598,106 @@ export function TowerSheet({
                   ))}
                 </View>
               </>
+            )}
+
+            {/* Geotagged Offline Photos */}
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14, marginBottom: 6 }}>
+              <Text style={[styles.sectionTitle, { color: labelInk, marginTop: 0, marginBottom: 0 }]}>
+                OFFLINE PHOTOS ({photos.length})
+              </Text>
+              <TouchableOpacity
+                onPress={handleAttachPhoto}
+                disabled={attachingPhoto}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 5,
+                  paddingHorizontal: 10,
+                  paddingVertical: 5,
+                  borderRadius: 12,
+                  backgroundColor: colors.infoSoft,
+                }}
+              >
+                <Ionicons name="image-outline" size={14} color={colors.primary} />
+                <Text style={{ fontSize: 12, fontWeight: '700', color: colors.primary }}>
+                  {attachingPhoto ? 'Saving…' : 'Attach Photo'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+            {photos.length > 0 && (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ gap: 8, paddingBottom: 8 }}
+              >
+                {photos.map((ph) => (
+                  <TouchableOpacity
+                    key={ph.id}
+                    onPress={() => setPreviewPhoto(ph)}
+                    activeOpacity={0.85}
+                    style={{
+                      width: 84,
+                      height: 84,
+                      borderRadius: 12,
+                      overflow: 'hidden',
+                      borderWidth: 1,
+                      borderColor: innerBorder,
+                    }}
+                  >
+                    <Image
+                      source={{ uri: ph.fileUri }}
+                      style={{ width: '100%', height: '100%' }}
+                      contentFit="cover"
+                    />
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            )}
+            {previewPhoto && (
+              <Modal
+                visible
+                transparent
+                animationType="fade"
+                onRequestClose={() => setPreviewPhoto(null)}
+              >
+                <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.92)', justifyContent: 'center', padding: 16 }}>
+                  <Image
+                    source={{ uri: previewPhoto.fileUri }}
+                    style={{ width: '100%', height: '65%', borderRadius: 14 }}
+                    contentFit="contain"
+                  />
+                  <View style={{ marginTop: 12, padding: 12, borderRadius: 12, backgroundColor: 'rgba(28,28,30,0.9)' }}>
+                    <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 14 }}>
+                      {previewPhoto.voltageLabel} · Loc {previewPhoto.locNo}
+                    </Text>
+                    <Text style={{ color: '#D1D5DB', fontSize: 12, marginTop: 2 }}>
+                      {previewPhoto.latitude !== null && previewPhoto.longitude !== null
+                        ? formatDD(previewPhoto.latitude, previewPhoto.longitude, 5)
+                        : 'No GPS'}{' '}
+                      · {new Date(previewPhoto.createdAt).toLocaleString()}
+                    </Text>
+                    {previewPhoto.caption ? (
+                      <Text style={{ color: '#93C5FD', fontSize: 12, marginTop: 4 }}>
+                        {previewPhoto.caption}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
+                    <TouchableOpacity
+                      onPress={() => handleDeletePhoto(previewPhoto)}
+                      style={{ flex: 1, height: 44, borderRadius: 12, backgroundColor: '#FF3B30', alignItems: 'center', justifyContent: 'center' }}
+                    >
+                      <Text style={{ color: '#FFF', fontWeight: '800' }}>Delete</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => setPreviewPhoto(null)}
+                      style={{ flex: 2, height: 44, borderRadius: 12, backgroundColor: '#2C2C2E', alignItems: 'center', justifyContent: 'center' }}
+                    >
+                      <Text style={{ color: '#FFF', fontWeight: '800' }}>Close</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </Modal>
             )}
 
             {/* Quick Offline Patrol Tagging */}

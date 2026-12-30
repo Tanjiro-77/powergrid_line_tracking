@@ -2,7 +2,7 @@ module.exports = {
   expo: {
     name: 'GridTrace',
     slug: 'powergrid-line-record',
-    version: '1.0.0',
+    version: '1.1.0',
     orientation: 'portrait',
     scheme: 'gridtrace',
     userInterfaceStyle: 'automatic',
@@ -14,12 +14,19 @@ module.exports = {
     },
     android: {
       package: 'in.powergrid.gridtrace',
-      versionCode: 1,
+      versionCode: 2,
+      allowBackup: false,
       adaptiveIcon: {
         foregroundImage: './assets/adaptive-icon.png',
         backgroundColor: '#0B192C',
       },
       permissions: ['ACCESS_COARSE_LOCATION', 'ACCESS_FINE_LOCATION'],
+      blockedPermissions: [
+        'android.permission.SYSTEM_ALERT_WINDOW',
+        'android.permission.READ_MEDIA_IMAGES',
+        'android.permission.READ_MEDIA_VIDEO',
+        'android.permission.RECORD_AUDIO',
+      ],
     },
     plugins: [
       'expo-router',

@@ -4,7 +4,11 @@ import { pickVoltageColor } from '@/src/constants/theme';
 import {
   BoundingBox,
   CircuitType,
+  FaultEvent,
+  FaultHotspot,
+  FaultType,
   LatLng,
+  LinePatrolCoverage,
   LinePolygon,
   LinePolyline,
   MetadataEntry,
@@ -14,8 +18,10 @@ import {
   PlaceCategory,
   SavedPlace,
   Tower,
+  TowerPhoto,
   TransmissionLine,
   VoltageClass,
+  WeatherTag,
 } from '@/src/types/grid';
 import { haversineMeters } from '@/src/utils/geo';
 import { compareTowerLoc, normalizeTowerKey } from '@/src/utils/naturalSort';
@@ -173,6 +179,56 @@ async function initDatabase(): Promise<SQLite.SQLiteDatabase> {
 
     CREATE INDEX IF NOT EXISTS idx_earth_created ON earth_readings(created_at DESC);
   `);
+
+  // Versioned schema migrations using PRAGMA user_version
+  const verRow = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
+  const currentVersion = verRow?.user_version ?? 0;
+
+  if (currentVersion < 2) {
+    await db.execAsync(`
+      CREATE TABLE IF NOT EXISTS fault_events (
+        id TEXT PRIMARY KEY NOT NULL,
+        line_id TEXT NOT NULL,
+        line_name TEXT NOT NULL,
+        end_a_km REAL,
+        end_b_km REAL,
+        total_length_km REAL NOT NULL DEFAULT 0,
+        mismatch_km REAL,
+        fault_type TEXT NOT NULL DEFAULT 'L-G',
+        weather TEXT NOT NULL DEFAULT 'Clear',
+        restoration_min REAL,
+        from_tower_loc TEXT NOT NULL DEFAULT '',
+        to_tower_loc TEXT NOT NULL DEFAULT '',
+        latitude REAL,
+        longitude REAL,
+        remark TEXT NOT NULL DEFAULT '',
+        occurred_at INTEGER NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_fault_events_occurred ON fault_events(occurred_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_fault_events_line ON fault_events(line_id, occurred_at DESC);
+
+      CREATE TABLE IF NOT EXISTS tower_photos (
+        id TEXT PRIMARY KEY NOT NULL,
+        tower_id TEXT NOT NULL,
+        patrol_log_id TEXT,
+        line_id TEXT NOT NULL,
+        loc_no TEXT NOT NULL DEFAULT '',
+        voltage_label TEXT NOT NULL DEFAULT '',
+        file_uri TEXT NOT NULL,
+        latitude REAL,
+        longitude REAL,
+        caption TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_photos_tower ON tower_photos(tower_id, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_photos_patrol ON tower_photos(patrol_log_id);
+
+      PRAGMA user_version = 2;
+    `);
+  }
+
   return db;
 }
 
@@ -657,6 +713,7 @@ export async function getTowersInBounds(
     includeTowers?: boolean;
     includeSubstations?: boolean;
     includeCrossings?: boolean;
+    includePatrolStatus?: boolean;
   }
 ): Promise<Tower[]> {
   const db = await getDb();
@@ -683,9 +740,14 @@ export async function getTowersInBounds(
   const limit = options?.limit ?? 180;
   params.push(limit);
 
+  const patrolSelect = options?.includePatrolStatus
+    ? `, (SELECT p.status FROM patrol_logs p WHERE p.tower_id = t.id ORDER BY p.created_at DESC LIMIT 1) AS latest_patrol_status,
+         (SELECT p.created_at FROM patrol_logs p WHERE p.tower_id = t.id ORDER BY p.created_at DESC LIMIT 1) AS latest_patrol_at`
+    : '';
+
   const rows = await db.getAllAsync(
     `SELECT t.*, l.name as line_name, l.color as line_color,
-            l.voltage_class, l.voltage_label, l.circuit_type
+            l.voltage_class, l.voltage_label, l.circuit_type${patrolSelect}
      FROM towers t
      INNER JOIN lines l ON l.id = t.line_id
      WHERE l.visible = 1
@@ -1142,6 +1204,8 @@ export async function clearAllAppData(): Promise<void> {
     await db.runAsync(`DELETE FROM patrol_logs`);
     await db.runAsync(`DELETE FROM saved_places`);
     await db.runAsync(`DELETE FROM earth_readings`);
+    await db.runAsync(`DELETE FROM fault_events`);
+    await db.runAsync(`DELETE FROM tower_photos`);
   });
 }
 
@@ -1345,37 +1409,48 @@ export async function recomputeLineGeometryAndChainage(lineId: string): Promise<
       }
     }
 
-    for (let i = 0; i < rows.length; i++) {
-      const r = rows[i];
-      let cKm = cumMap.get(r.id) ?? 0;
-      if (crossingIds.has(r.id) && mainLine.length > 0) {
-        let best = mainLine[0];
-        let bestD = haversineMeters(
-          { latitude: r.latitude, longitude: r.longitude },
-          { latitude: best.latitude, longitude: best.longitude }
-        );
-        for (let k = 1; k < mainLine.length; k++) {
-          const d = haversineMeters(
+    // Fast batched prepared statement update (5x-10x faster on 200+ tower lines)
+    const updStmt = await db.prepareAsync(
+      `UPDATE towers SET seq_index = ?, span_prev_m = ?, span_next_m = ?, cumulative_km = ? WHERE id = ?`
+    );
+    try {
+      for (let i = 0; i < rows.length; i++) {
+        const r = rows[i];
+        let cKm = cumMap.get(r.id) ?? 0;
+        if (crossingIds.has(r.id) && mainLine.length > 0) {
+          let best = mainLine[0];
+          let bestD = haversineMeters(
             { latitude: r.latitude, longitude: r.longitude },
-            { latitude: mainLine[k].latitude, longitude: mainLine[k].longitude }
+            { latitude: best.latitude, longitude: best.longitude }
           );
-          if (d < bestD) {
-            bestD = d;
-            best = mainLine[k];
+          for (let k = 1; k < mainLine.length; k++) {
+            const d = haversineMeters(
+              { latitude: r.latitude, longitude: r.longitude },
+              { latitude: mainLine[k].latitude, longitude: mainLine[k].longitude }
+            );
+            if (d < bestD) {
+              bestD = d;
+              best = mainLine[k];
+            }
           }
+          cKm = cumMap.get(best.id) ?? 0;
         }
-        cKm = cumMap.get(best.id) ?? 0;
-      }
 
-      await db.runAsync(
-        `UPDATE towers SET seq_index = ?, span_prev_m = ?, span_next_m = ?, cumulative_km = ? WHERE id = ?`,
-        [i, spanPrev.get(r.id) ?? null, spanNext.get(r.id) ?? null, cKm, r.id]
-      );
+        await updStmt.executeAsync([
+          i,
+          spanPrev.get(r.id) ?? null,
+          spanNext.get(r.id) ?? null,
+          cKm,
+          r.id,
+        ]);
+      }
+    } finally {
+      await updStmt.finalizeAsync();
     }
 
-    // Update fallback/survey polyline if line uses one
+    // Update fallback/survey polyline (and auto-join newly added survey towers on imported KML lines!)
+    await db.runAsync(`DELETE FROM polylines WHERE line_id = ? AND is_fallback = 1`, [lineId]);
     if (lineRow.used_fallback_polyline === 1) {
-      await db.runAsync(`DELETE FROM polylines WHERE line_id = ? AND is_fallback = 1`, [lineId]);
       if (mainLine.length >= 2) {
         const coords = mainLine.map((r) => ({
           latitude: r.latitude,
@@ -1395,10 +1470,66 @@ export async function recomputeLineGeometryAndChainage(lineId: string): Promise<
           ]
         );
       }
+    } else if (mainLine.length >= 2) {
+      // On imported KML/KMZ lines with native polylines, keep the original KML line intact
+      // and draw lightweight joining segments for any user-added 'Self Survey' tower.
+      const plyInsert = await db.prepareAsync(
+        `INSERT INTO polylines (
+          id, line_id, name, folder, color, width, is_fallback, coords_json, length_km
+        ) VALUES (?, ?, ?, 'Self Survey Join', ?, 3.5, 1, ?, ?)`
+      );
+      try {
+        for (let i = 0; i < mainLine.length; i++) {
+          const cur = mainLine[i];
+          if (cur.folder !== 'Self Survey') continue;
+          const prev = i > 0 ? mainLine[i - 1] : null;
+          const next = i < mainLine.length - 1 ? mainLine[i + 1] : null;
+          if (prev) {
+            const dKm =
+              haversineMeters(
+                { latitude: prev.latitude, longitude: prev.longitude },
+                { latitude: cur.latitude, longitude: cur.longitude }
+              ) / 1000;
+            await plyInsert.executeAsync([
+              `${lineId}_ply_join_p_${i}`,
+              lineId,
+              `${lineRow.name} Join`,
+              lineRow.color || '#0284C7',
+              JSON.stringify([
+                { latitude: prev.latitude, longitude: prev.longitude },
+                { latitude: cur.latitude, longitude: cur.longitude },
+              ]),
+              Number(dKm.toFixed(3)),
+            ]);
+          }
+          if (next && next.folder !== 'Self Survey') {
+            const dKm =
+              haversineMeters(
+                { latitude: cur.latitude, longitude: cur.longitude },
+                { latitude: next.latitude, longitude: next.longitude }
+              ) / 1000;
+            await plyInsert.executeAsync([
+              `${lineId}_ply_join_n_${i}`,
+              lineId,
+              `${lineRow.name} Join`,
+              lineRow.color || '#0284C7',
+              JSON.stringify([
+                { latitude: cur.latitude, longitude: cur.longitude },
+                { latitude: next.latitude, longitude: next.longitude },
+              ]),
+              Number(dKm.toFixed(3)),
+            ]);
+          }
+        }
+      } finally {
+        await plyInsert.finalizeAsync();
+      }
     }
 
-    const plyCntRow = await db.getFirstAsync<{ cnt: number; len: number | null }>(
-      `SELECT COUNT(*) as cnt, SUM(length_km) as len FROM polylines WHERE line_id = ?`,
+    const plyCntRow = await db.getFirstAsync<{ cnt: number; native_len: number | null }>(
+      `SELECT COUNT(*) as cnt,
+              SUM(CASE WHEN is_fallback = 0 THEN length_km ELSE 0 END) as native_len
+       FROM polylines WHERE line_id = ?`,
       [lineId]
     );
 
@@ -1406,8 +1537,9 @@ export async function recomputeLineGeometryAndChainage(lineId: string): Promise<
     const maxLat = rows.length > 0 ? Math.max(...rows.map((r) => r.latitude)) : null;
     const minLng = rows.length > 0 ? Math.min(...rows.map((r) => r.longitude)) : null;
     const maxLng = rows.length > 0 ? Math.max(...rows.map((r) => r.longitude)) : null;
+    const nativeLen = plyCntRow?.native_len ?? 0;
     const totalLen = Number(
-      ((plyCntRow?.len && plyCntRow.len > 0) ? plyCntRow.len : cumKm).toFixed(2)
+      (lineRow.used_fallback_polyline === 1 ? cumKm : Math.max(nativeLen, cumKm)).toFixed(2)
     );
 
     await db.runAsync(
@@ -1625,6 +1757,11 @@ export interface RestoreBackupCounts {
   patrolRestored: number;
   placesRestored: number;
   earthRestored: number;
+  faultsRestored: number;
+  photosRestored: number;
+  permitsRestored: number;
+  bayContactsRestored: number;
+  settingsRestored: boolean;
 }
 
 /**
@@ -1656,12 +1793,28 @@ export async function restoreFullBackupJson(
   const patrolInput: any[] = Array.isArray(payload.patrolLogs) ? payload.patrolLogs : [];
   const placesInput: any[] = Array.isArray(payload.savedPlaces) ? payload.savedPlaces : [];
   const earthInput: any[] = Array.isArray(payload.earthReadings) ? payload.earthReadings : [];
+  const faultsInput: any[] = Array.isArray(payload.faultEvents) ? payload.faultEvents : [];
+  const photosInput: any[] = Array.isArray(payload.towerPhotos) ? payload.towerPhotos : [];
+  const permitsInput: any[] = Array.isArray(payload.ptwPermits) ? payload.ptwPermits : [];
+  const bayContactsInput: Record<string, any> | null =
+    payload.bayContacts && typeof payload.bayContacts === 'object' && !Array.isArray(payload.bayContacts)
+      ? payload.bayContacts
+      : null;
+  const appSettingsInput: Record<string, any> | null =
+    payload.appSettings && typeof payload.appSettings === 'object' && !Array.isArray(payload.appSettings)
+      ? payload.appSettings
+      : null;
 
   let linesRestored = 0;
   let towersRestored = 0;
   let patrolRestored = 0;
   let placesRestored = 0;
   let earthRestored = 0;
+  let faultsRestored = 0;
+  let photosRestored = 0;
+  let permitsRestored = 0;
+  let bayContactsRestored = 0;
+  let settingsRestored = false;
   const restoredLineIds: string[] = [];
 
   await db.withTransactionAsync(async () => {
@@ -1673,6 +1826,8 @@ export async function restoreFullBackupJson(
       await db.runAsync(`DELETE FROM patrol_logs`);
       await db.runAsync(`DELETE FROM saved_places`);
       await db.runAsync(`DELETE FROM earth_readings`);
+      await db.runAsync(`DELETE FROM fault_events`);
+      await db.runAsync(`DELETE FROM tower_photos`);
     }
 
     const lineStmt = await db.prepareAsync(`
@@ -1963,6 +2118,184 @@ export async function restoreFullBackupJson(
     } finally {
       await earthStmt.finalizeAsync();
     }
+
+    if (faultsInput.length > 0) {
+      const faultStmt = await db.prepareAsync(`
+        INSERT OR REPLACE INTO fault_events (
+          id, line_id, line_name, end_a_km, end_b_km, total_length_km,
+          mismatch_km, fault_type, weather, restoration_min,
+          from_tower_loc, to_tower_loc, latitude, longitude, remark, occurred_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      try {
+        for (let i = 0; i < faultsInput.length; i++) {
+          const fe = faultsInput[i];
+          if (!fe || typeof fe !== 'object') continue;
+          const id =
+            typeof fe.id === 'string' && fe.id.trim()
+              ? fe.id.trim()
+              : `flt_rst_${now.toString(36)}_${i}`;
+          await faultStmt.executeAsync([
+            id,
+            typeof fe.lineId === 'string' ? fe.lineId : '',
+            typeof fe.lineName === 'string' ? fe.lineName : 'EHV Line',
+            typeof fe.endAKm === 'number' && Number.isFinite(fe.endAKm) ? fe.endAKm : null,
+            typeof fe.endBKm === 'number' && Number.isFinite(fe.endBKm) ? fe.endBKm : null,
+            typeof fe.totalLengthKm === 'number' && Number.isFinite(fe.totalLengthKm)
+              ? fe.totalLengthKm
+              : 0,
+            typeof fe.mismatchKm === 'number' && Number.isFinite(fe.mismatchKm)
+              ? fe.mismatchKm
+              : null,
+            typeof fe.faultType === 'string' && fe.faultType.trim() ? fe.faultType.trim() : 'L-G',
+            typeof fe.weather === 'string' && fe.weather.trim() ? fe.weather.trim() : 'Clear',
+            typeof fe.restorationMin === 'number' && Number.isFinite(fe.restorationMin)
+              ? fe.restorationMin
+              : null,
+            typeof fe.fromTowerLoc === 'string' ? fe.fromTowerLoc : '',
+            typeof fe.toTowerLoc === 'string' ? fe.toTowerLoc : '',
+            typeof fe.latitude === 'number' && Number.isFinite(fe.latitude) ? fe.latitude : null,
+            typeof fe.longitude === 'number' && Number.isFinite(fe.longitude) ? fe.longitude : null,
+            typeof fe.remark === 'string' ? fe.remark : '',
+            typeof fe.occurredAt === 'number' && Number.isFinite(fe.occurredAt)
+              ? fe.occurredAt
+              : now,
+          ]);
+          faultsRestored++;
+        }
+      } finally {
+        await faultStmt.finalizeAsync();
+      }
+    }
+
+    if (photosInput.length > 0) {
+      const photoStmt = await db.prepareAsync(`
+        INSERT OR REPLACE INTO tower_photos (
+          id, tower_id, patrol_log_id, line_id, loc_no, voltage_label,
+          file_uri, latitude, longitude, caption, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      try {
+        for (let i = 0; i < photosInput.length; i++) {
+          const ph = photosInput[i];
+          if (!ph || typeof ph !== 'object' || typeof ph.fileUri !== 'string') continue;
+          const id =
+            typeof ph.id === 'string' && ph.id.trim()
+              ? ph.id.trim()
+              : `pho_rst_${now.toString(36)}_${i}`;
+          await photoStmt.executeAsync([
+            id,
+            typeof ph.towerId === 'string' ? ph.towerId : '',
+            typeof ph.patrolLogId === 'string' ? ph.patrolLogId : null,
+            typeof ph.lineId === 'string' ? ph.lineId : '',
+            typeof ph.locNo === 'string' ? ph.locNo : '',
+            typeof ph.voltageLabel === 'string' ? ph.voltageLabel : '',
+            ph.fileUri,
+            typeof ph.latitude === 'number' && Number.isFinite(ph.latitude) ? ph.latitude : null,
+            typeof ph.longitude === 'number' && Number.isFinite(ph.longitude) ? ph.longitude : null,
+            typeof ph.caption === 'string' ? ph.caption : '',
+            typeof ph.createdAt === 'number' && Number.isFinite(ph.createdAt) ? ph.createdAt : now,
+          ]);
+          photosRestored++;
+        }
+      } finally {
+        await photoStmt.finalizeAsync();
+      }
+    }
+
+    // Merge or replace PTW permits stored in app_settings
+    if (permitsInput.length > 0 || mode === 'replace') {
+      let finalPermits = permitsInput;
+      if (mode === 'merge') {
+        const curRow = await db.getFirstAsync<{ value: string }>(
+          `SELECT value FROM app_settings WHERE key = ?`,
+          ['gridtrace_ptw_permits_v1']
+        );
+        const byId = new Map<string, any>();
+        if (curRow?.value) {
+          try {
+            const parsed = JSON.parse(curRow.value);
+            if (Array.isArray(parsed)) {
+              for (const item of parsed) {
+                if (item?.id) byId.set(item.id, item);
+              }
+            }
+          } catch {}
+        }
+        for (const item of permitsInput) {
+          if (item?.id) {
+            if (!byId.has(item.id)) permitsRestored++;
+            byId.set(item.id, item);
+          }
+        }
+        finalPermits = Array.from(byId.values());
+      } else {
+        permitsRestored = permitsInput.length;
+      }
+      await db.runAsync(
+        `INSERT OR REPLACE INTO app_settings (key, value) VALUES (?, ?)`,
+        ['gridtrace_ptw_permits_v1', JSON.stringify(finalPermits)]
+      );
+    }
+
+    // Merge or replace bay contacts stored in app_settings
+    if (bayContactsInput || mode === 'replace') {
+      let finalContacts: Record<string, any> = bayContactsInput || {};
+      if (mode === 'merge' && bayContactsInput) {
+        const curRow = await db.getFirstAsync<{ value: string }>(
+          `SELECT value FROM app_settings WHERE key = ?`,
+          ['gridtrace_bay_contacts_v1']
+        );
+        let curObj: Record<string, any> = {};
+        if (curRow?.value) {
+          try {
+            const parsed = JSON.parse(curRow.value);
+            if (parsed && typeof parsed === 'object') curObj = parsed;
+          } catch {}
+        }
+        finalContacts = { ...curObj, ...bayContactsInput };
+        bayContactsRestored = Object.keys(bayContactsInput).length;
+      } else if (bayContactsInput) {
+        bayContactsRestored = Object.keys(bayContactsInput).length;
+      }
+      await db.runAsync(
+        `INSERT OR REPLACE INTO app_settings (key, value) VALUES (?, ?)`,
+        ['gridtrace_bay_contacts_v1', JSON.stringify(finalContacts)]
+      );
+    }
+
+    // Restore app settings only when explicitly present
+    if (appSettingsInput) {
+      await db.runAsync(
+        `INSERT OR REPLACE INTO app_settings (key, value) VALUES (?, ?)`,
+        ['gridtrace_app_settings_v1', JSON.stringify(appSettingsInput)]
+      );
+      settingsRestored = true;
+    }
+
+    // Restore POWERGRID module registers (thermal logs, crossing notes, spare stock, defect cats/states, switchyard bays)
+    if (
+      payload.extraSettings &&
+      typeof payload.extraSettings === 'object' &&
+      !Array.isArray(payload.extraSettings)
+    ) {
+      const allowedExtraKeys = new Set([
+        'gridtrace_thermal_logs_v1',
+        'gridtrace_crossing_notes_v1',
+        'gridtrace_spare_stock_v1',
+        'gridtrace_defect_categories_v1',
+        'gridtrace_defect_states_v1',
+        'gridtrace_switchyard_bays_v1',
+      ]);
+      for (const [k, v] of Object.entries(payload.extraSettings)) {
+        if (allowedExtraKeys.has(k) && typeof v === 'string') {
+          await db.runAsync(
+            `INSERT OR REPLACE INTO app_settings (key, value) VALUES (?, ?)`,
+            [k, v]
+          );
+        }
+      }
+    }
   });
 
   // Regenerate fallback survey polylines, spans, chainage, and bounds outside the transaction
@@ -1976,5 +2309,415 @@ export async function restoreFullBackupJson(
     patrolRestored,
     placesRestored,
     earthRestored,
+    faultsRestored,
+    photosRestored,
+    permitsRestored,
+    bayContactsRestored,
+    settingsRestored,
   };
+}
+
+// =============================================================================
+// Fault Events & Hotspot Detection
+// =============================================================================
+
+function mapFaultEventRow(row: any): FaultEvent {
+  return {
+    id: row.id,
+    lineId: row.line_id,
+    lineName: row.line_name,
+    endAKm: row.end_a_km,
+    endBKm: row.end_b_km,
+    totalLengthKm: row.total_length_km,
+    mismatchKm: row.mismatch_km,
+    faultType: (row.fault_type || 'L-G') as FaultType,
+    weather: (row.weather || 'Clear') as WeatherTag,
+    restorationMin: row.restoration_min,
+    fromTowerLoc: row.from_tower_loc || '',
+    toTowerLoc: row.to_tower_loc || '',
+    latitude: row.latitude,
+    longitude: row.longitude,
+    remark: row.remark || '',
+    occurredAt: row.occurred_at,
+  };
+}
+
+export async function getFaultEvents(lineId?: string, limit = 300): Promise<FaultEvent[]> {
+  const db = await getDb();
+  const rows = lineId
+    ? await db.getAllAsync(
+        `SELECT * FROM fault_events WHERE line_id = ? ORDER BY occurred_at DESC LIMIT ?`,
+        [lineId, limit]
+      )
+    : await db.getAllAsync(
+        `SELECT * FROM fault_events ORDER BY occurred_at DESC LIMIT ?`,
+        [limit]
+      );
+  return rows.map(mapFaultEventRow);
+}
+
+export async function addFaultEvent(input: {
+  id?: string;
+  lineId: string;
+  lineName: string;
+  endAKm: number | null;
+  endBKm: number | null;
+  totalLengthKm: number;
+  mismatchKm: number | null;
+  faultType: FaultType;
+  weather: WeatherTag;
+  restorationMin: number | null;
+  fromTowerLoc: string;
+  toTowerLoc: string;
+  latitude: number | null;
+  longitude: number | null;
+  remark?: string;
+  occurredAt?: number;
+}): Promise<FaultEvent> {
+  const db = await getDb();
+  const now = input.occurredAt ?? Date.now();
+  const id = input.id || `flt_${now.toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+  await db.runAsync(
+    `INSERT OR REPLACE INTO fault_events (
+      id, line_id, line_name, end_a_km, end_b_km, total_length_km,
+      mismatch_km, fault_type, weather, restoration_min,
+      from_tower_loc, to_tower_loc, latitude, longitude, remark, occurred_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      id,
+      input.lineId,
+      input.lineName,
+      input.endAKm,
+      input.endBKm,
+      input.totalLengthKm,
+      input.mismatchKm,
+      input.faultType,
+      input.weather,
+      input.restorationMin,
+      input.fromTowerLoc,
+      input.toTowerLoc,
+      input.latitude,
+      input.longitude,
+      (input.remark || '').trim(),
+      now,
+    ]
+  );
+  return {
+    id,
+    lineId: input.lineId,
+    lineName: input.lineName,
+    endAKm: input.endAKm,
+    endBKm: input.endBKm,
+    totalLengthKm: input.totalLengthKm,
+    mismatchKm: input.mismatchKm,
+    faultType: input.faultType,
+    weather: input.weather,
+    restorationMin: input.restorationMin,
+    fromTowerLoc: input.fromTowerLoc,
+    toTowerLoc: input.toTowerLoc,
+    latitude: input.latitude,
+    longitude: input.longitude,
+    remark: (input.remark || '').trim(),
+    occurredAt: now,
+  };
+}
+
+export async function deleteFaultEvent(id: string): Promise<void> {
+  const db = await getDb();
+  await db.runAsync(`DELETE FROM fault_events WHERE id = ?`, [id]);
+}
+
+export async function clearAllFaultEvents(): Promise<number> {
+  const db = await getDb();
+  const row = await db.getFirstAsync<{ cnt: number }>(
+    `SELECT COUNT(*) AS cnt FROM fault_events`
+  );
+  await db.runAsync(`DELETE FROM fault_events`);
+  return row?.cnt ?? 0;
+}
+
+/**
+ * Identify repeat-tripping spans (>= 2 fault events on the same line + span).
+ */
+export async function getFaultHotspots(minCount = 2): Promise<FaultHotspot[]> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<{
+    line_id: string;
+    line_name: string;
+    from_tower_loc: string;
+    to_tower_loc: string;
+    cnt: number;
+    last_occurred: number;
+    lat: number | null;
+    lng: number | null;
+  }>(
+    `SELECT
+       line_id, line_name, from_tower_loc, to_tower_loc,
+       COUNT(*) AS cnt,
+       MAX(occurred_at) AS last_occurred,
+       AVG(latitude) AS lat,
+       AVG(longitude) AS lng
+     FROM fault_events
+     WHERE from_tower_loc != ''
+     GROUP BY line_id, from_tower_loc, to_tower_loc
+     HAVING COUNT(*) >= ?
+     ORDER BY cnt DESC, last_occurred DESC`,
+    [minCount]
+  );
+  return rows.map((r) => ({
+    lineId: r.line_id,
+    lineName: r.line_name,
+    fromTowerLoc: r.from_tower_loc,
+    toTowerLoc: r.to_tower_loc,
+    count: r.cnt,
+    lastOccurredAt: r.last_occurred,
+    latitude: r.lat,
+    longitude: r.lng,
+  }));
+}
+
+// =============================================================================
+// Geotagged Tower & Patrol Photo Attachments
+// =============================================================================
+
+function mapTowerPhotoRow(row: any): TowerPhoto {
+  return {
+    id: row.id,
+    towerId: row.tower_id,
+    patrolLogId: row.patrol_log_id ?? null,
+    lineId: row.line_id,
+    locNo: row.loc_no || '',
+    voltageLabel: row.voltage_label || '',
+    fileUri: row.file_uri,
+    latitude: row.latitude ?? null,
+    longitude: row.longitude ?? null,
+    caption: row.caption || '',
+    createdAt: row.created_at,
+  };
+}
+
+export async function getTowerPhotos(towerId: string): Promise<TowerPhoto[]> {
+  const db = await getDb();
+  const rows = await db.getAllAsync(
+    `SELECT * FROM tower_photos WHERE tower_id = ? ORDER BY created_at DESC`,
+    [towerId]
+  );
+  return rows.map(mapTowerPhotoRow);
+}
+
+export async function getAllTowerPhotos(limit = 500): Promise<TowerPhoto[]> {
+  const db = await getDb();
+  const rows = await db.getAllAsync(
+    `SELECT * FROM tower_photos ORDER BY created_at DESC LIMIT ?`,
+    [limit]
+  );
+  return rows.map(mapTowerPhotoRow);
+}
+
+export async function addTowerPhoto(input: {
+  id?: string;
+  towerId: string;
+  patrolLogId?: string | null;
+  lineId: string;
+  locNo: string;
+  voltageLabel: string;
+  fileUri: string;
+  latitude: number | null;
+  longitude: number | null;
+  caption?: string;
+  createdAt?: number;
+}): Promise<TowerPhoto> {
+  const db = await getDb();
+  const now = input.createdAt ?? Date.now();
+  const id = input.id || `pho_${now.toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+  await db.runAsync(
+    `INSERT OR REPLACE INTO tower_photos (
+      id, tower_id, patrol_log_id, line_id, loc_no, voltage_label,
+      file_uri, latitude, longitude, caption, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      id,
+      input.towerId,
+      input.patrolLogId ?? null,
+      input.lineId,
+      input.locNo,
+      input.voltageLabel,
+      input.fileUri,
+      input.latitude,
+      input.longitude,
+      (input.caption || '').trim(),
+      now,
+    ]
+  );
+  return {
+    id,
+    towerId: input.towerId,
+    patrolLogId: input.patrolLogId ?? null,
+    lineId: input.lineId,
+    locNo: input.locNo,
+    voltageLabel: input.voltageLabel,
+    fileUri: input.fileUri,
+    latitude: input.latitude,
+    longitude: input.longitude,
+    caption: (input.caption || '').trim(),
+    createdAt: now,
+  };
+}
+
+export async function deleteTowerPhoto(id: string): Promise<void> {
+  const db = await getDb();
+  await db.runAsync(`DELETE FROM tower_photos WHERE id = ?`, [id]);
+}
+
+// =============================================================================
+// Patrol Coverage Analytics & Proximity Duplicate Guard Helpers
+// =============================================================================
+
+export async function getPatrolCoverageByLine(): Promise<Record<string, LinePatrolCoverage>> {
+  const db = await getDb();
+  const now = Date.now();
+  const d30 = now - 30 * 86400_000;
+  const d90 = now - 90 * 86400_000;
+
+  const rows = await db.getAllAsync<{
+    line_id: string;
+    total: number;
+    patrolled_ever: number;
+    recent_30: number;
+    aged_30_90: number;
+    stale_90: number;
+    open_issues: number;
+  }>(
+    `SELECT
+       t.line_id AS line_id,
+       COUNT(t.id) AS total,
+       SUM(CASE WHEN lp.created_at IS NOT NULL THEN 1 ELSE 0 END) AS patrolled_ever,
+       SUM(CASE WHEN lp.created_at IS NOT NULL AND lp.created_at >= ? THEN 1 ELSE 0 END) AS recent_30,
+       SUM(CASE WHEN lp.created_at IS NOT NULL AND lp.created_at < ? AND lp.created_at >= ? THEN 1 ELSE 0 END) AS aged_30_90,
+       SUM(CASE WHEN lp.created_at IS NULL OR lp.created_at < ? THEN 1 ELSE 0 END) AS stale_90,
+       SUM(CASE WHEN lp.status IS NOT NULL AND lp.status != 'OK' THEN 1 ELSE 0 END) AS open_issues
+     FROM towers t
+     LEFT JOIN (
+       SELECT p1.tower_id, p1.status, p1.created_at
+       FROM patrol_logs p1
+       INNER JOIN (
+         SELECT tower_id, MAX(created_at) AS max_at
+         FROM patrol_logs
+         GROUP BY tower_id
+       ) pm ON pm.tower_id = p1.tower_id AND pm.max_at = p1.created_at
+     ) lp ON lp.tower_id = t.id
+     GROUP BY t.line_id`,
+    [d30, d30, d90, d90]
+  );
+
+  const out: Record<string, LinePatrolCoverage> = {};
+  for (const r of rows) {
+    const total = r.total || 0;
+    const patrolledEver = r.patrolled_ever || 0;
+    out[r.line_id] = {
+      lineId: r.line_id,
+      totalTowers: total,
+      patrolledEver,
+      recent30d: r.recent_30 || 0,
+      aged30to90d: r.aged_30_90 || 0,
+      staleOver90d: r.stale_90 || 0,
+      openIssues: r.open_issues || 0,
+      pct: total > 0 ? Math.round((patrolledEver / total) * 100) : 0,
+    };
+  }
+  return out;
+}
+
+export async function getUnpatrolledTowers(lineId?: string, limit = 200): Promise<Tower[]> {
+  const db = await getDb();
+  const sql = lineId
+    ? `SELECT t.*, l.name AS line_name, l.color AS line_color, l.voltage_class, l.voltage_label, l.circuit_type
+       FROM towers t
+       JOIN lines l ON l.id = t.line_id
+       WHERE t.line_id = ?
+         AND NOT EXISTS (SELECT 1 FROM patrol_logs p WHERE p.tower_id = t.id)
+       ORDER BY t.seq_index ASC
+       LIMIT ?`
+    : `SELECT t.*, l.name AS line_name, l.color AS line_color, l.voltage_class, l.voltage_label, l.circuit_type
+       FROM towers t
+       JOIN lines l ON l.id = t.line_id
+       WHERE NOT EXISTS (SELECT 1 FROM patrol_logs p WHERE p.tower_id = t.id)
+       ORDER BY l.name ASC, t.seq_index ASC
+       LIMIT ?`;
+  const rows = lineId
+    ? await db.getAllAsync(sql, [lineId, limit])
+    : await db.getAllAsync(sql, [limit]);
+  return rows.map(mapTowerRow);
+}
+
+export async function getExistingTowerCoords(): Promise<
+  Array<{ latitude: number; longitude: number; locNo: string; lineName: string }>
+> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<{
+    latitude: number;
+    longitude: number;
+    loc_no: string;
+    line_name: string;
+  }>(
+    `SELECT t.latitude, t.longitude, t.loc_no, l.name AS line_name
+     FROM towers t
+     JOIN lines l ON l.id = t.line_id`
+  );
+  return rows.map((r) => ({
+    latitude: r.latitude,
+    longitude: r.longitude,
+    locNo: r.loc_no,
+    lineName: r.line_name,
+  }));
+}
+
+/**
+ * Merge two separate transmission lines into one continuous corridor (keeping lineAId
+ * and removing lineBId after transferring all towers, patrol logs, fault events, and photos).
+ */
+export async function mergeTwoLines(
+  lineAId: string,
+  lineBId: string,
+  options?: { reverseB?: boolean; newName?: string }
+): Promise<void> {
+  if (!lineAId || !lineBId || lineAId === lineBId) {
+    throw new Error('Select two different lines to merge.');
+  }
+  const db = await getDb();
+  const [towersA, towersB] = await Promise.all([
+    getTowersForLine(lineAId),
+    getTowersForLine(lineBId),
+  ]);
+  const orderedB = options?.reverseB ? [...towersB].reverse() : towersB;
+  const startSeq = towersA.length;
+
+  await db.withTransactionAsync(async () => {
+    const moveStmt = await db.prepareAsync(
+      `UPDATE towers SET line_id = ?, seq_index = ? WHERE id = ?`
+    );
+    try {
+      for (let i = 0; i < orderedB.length; i++) {
+        await moveStmt.executeAsync([lineAId, startSeq + i, orderedB[i].id]);
+      }
+    } finally {
+      await moveStmt.finalizeAsync();
+    }
+
+    await db.runAsync(`UPDATE patrol_logs SET line_id = ? WHERE line_id = ?`, [lineAId, lineBId]);
+    await db.runAsync(`UPDATE fault_events SET line_id = ? WHERE line_id = ?`, [lineAId, lineBId]);
+    await db.runAsync(`UPDATE tower_photos SET line_id = ? WHERE line_id = ?`, [lineAId, lineBId]);
+
+    // Convert merged line to unified corridor polyline so both sections join seamlessly
+    await db.runAsync(`DELETE FROM polylines WHERE line_id IN (?, ?)`, [lineAId, lineBId]);
+    await db.runAsync(
+      `UPDATE lines SET used_fallback_polyline = 1, updated_at = ?${options?.newName?.trim() ? ', name = ?' : ''} WHERE id = ?`,
+      options?.newName?.trim()
+        ? [Date.now(), options.newName.trim(), lineAId]
+        : [Date.now(), lineAId]
+    );
+    await db.runAsync(`DELETE FROM lines WHERE id = ?`, [lineBId]);
+  });
+
+  await recomputeLineGeometryAndChainage(lineAId);
 }

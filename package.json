@@ -1,6 +1,6 @@
 {
   "name": "powergrid-line-record",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "main": "expo-router/entry",
   "scripts": {
@@ -8,7 +8,9 @@
     "start:go": "expo start --go",
     "android": "expo run:android",
     "typecheck": "tsc --noEmit",
-    "test:parser": "node scripts/test-parser.mjs"
+    "test:parser": "node scripts/test-parser.mjs",
+    "test:core": "node scripts/test-core.mjs",
+    "test": "npm run test:parser && npm run test:core"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",

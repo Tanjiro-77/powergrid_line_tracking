@@ -30,7 +30,7 @@ export interface AboutModalProps {
   onOpenGuide?: () => void;
 }
 
-const APP_VERSION = Constants.expoConfig?.version ?? '1.0.0';
+const APP_VERSION = Constants.expoConfig?.version ?? '1.1.0';
 const SUPPORT_EMAIL = 'arnavkhari.77@gmail.com';
 const GITHUB_URL = 'https://github.com/Tanjiro-77';
 const MAX_CHROME_FONT_SCALE = 1.25;

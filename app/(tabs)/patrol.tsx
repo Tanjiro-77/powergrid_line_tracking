@@ -28,6 +28,7 @@ import {
   PATROL_STATUS_META,
 } from '@/src/constants/theme';
 import { useGrid } from '@/src/context/GridContext';
+import { getUiStrings } from '@/src/constants/i18n';
 import { useSettings } from '@/src/context/SettingsContext';
 import { useTheme } from '@/src/context/ThemeContext';
 import {
@@ -37,24 +38,36 @@ import {
   getPatrolLogs,
   getSetting,
   getTowersForLine,
+  getUnpatrolledTowers,
   setSetting,
   updatePatrolLog,
 } from '@/src/db/database';
 import { PatrolLog, PatrolStatus, Tower } from '@/src/types/grid';
-import { exportPatrolLogsCsv } from '@/src/utils/exporters';
+import { exportDefectRegisterCsv } from '@/src/utils/exporters';
 import { formatDD } from '@/src/utils/geo';
 import { buildGoogleMapsLink } from '@/src/utils/navigation';
 
 export default function PatrolScreen() {
   const { colors } = useTheme();
   const { settings } = useSettings();
+  const t = getUiStrings(settings.language);
   const { lines, requestMapJump } = useGrid();
 
   const [allLogs, setAllLogs] = useState<PatrolLog[]>([]);
   const [statusFilter, setStatusFilter] = useState<'ALL' | PatrolStatus>('ALL');
+  const [showUnpatrolled, setShowUnpatrolled] = useState(false);
+  const [unpatrolledTowers, setUnpatrolledTowers] = useState<Tower[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
+
+  useEffect(() => {
+    if (!showUnpatrolled) return;
+    getUnpatrolledTowers(undefined, 100)
+      .then(setUnpatrolledTowers)
+      .catch(() => setUnpatrolledTowers([]));
+  }, [showUnpatrolled, allLogs.length]);
   const [helpVisible, setHelpVisible] = useState(false);
   const [workflowMap, setWorkflowMap] = useState<Record<string, 'Open' | 'In Progress' | 'Resolved'>>({});
+  const [defectCatMap, setDefectCatMap] = useState<Record<string, 'CAT-I' | 'CAT-II' | 'CAT-III'>>({});
 
   useEffect(() => {
     getSetting('gridtrace_defect_states_v1')
@@ -64,7 +77,45 @@ export default function PatrolScreen() {
         if (parsed && typeof parsed === 'object') setWorkflowMap(parsed);
       })
       .catch(() => {});
+    getSetting('gridtrace_defect_categories_v1')
+      .then((raw) => {
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') setDefectCatMap(parsed);
+      })
+      .catch(() => {});
   }, []);
+
+  const getDefectCat = (log: PatrolLog): 'CAT-I' | 'CAT-II' | 'CAT-III' => {
+    const saved = defectCatMap[log.id];
+    if (saved) return saved;
+    if (log.status === 'Tripping/Flashover') return 'CAT-I';
+    if (log.status === 'Insulator/Hardware' || log.status === 'Foundation') return 'CAT-II';
+    return 'CAT-III';
+  };
+
+  const cycleDefectCat = async (log: PatrolLog) => {
+    const cur = getDefectCat(log);
+    const next: 'CAT-I' | 'CAT-II' | 'CAT-III' =
+      cur === 'CAT-I' ? 'CAT-II' : cur === 'CAT-II' ? 'CAT-III' : 'CAT-I';
+    const updated = { ...defectCatMap, [log.id]: next };
+    setDefectCatMap(updated);
+    await setSetting('gridtrace_defect_categories_v1', JSON.stringify(updated));
+  };
+
+  const openCatCounts = useMemo(() => {
+    let c1 = 0;
+    let c2 = 0;
+    let c3 = 0;
+    for (const l of allLogs) {
+      if (l.status === 'OK' || workflowMap[l.id] === 'Resolved') continue;
+      const cat = getDefectCat(l);
+      if (cat === 'CAT-I') c1++;
+      else if (cat === 'CAT-II') c2++;
+      else c3++;
+    }
+    return { c1, c2, c3 };
+  }, [allLogs, workflowMap, defectCatMap]);
 
   const cycleDefectState = async (logId: string) => {
     const cur = workflowMap[logId] || 'Open';
@@ -238,7 +289,7 @@ export default function PatrolScreen() {
   };
 
   const handleExportAllCsv = async () => {
-    const count = await exportPatrolLogsCsv();
+    const count = await exportDefectRegisterCsv();
     if (count === 0) {
       Alert.alert('No Logs', 'There are no patrol logs to export.');
     }
@@ -253,7 +304,7 @@ export default function PatrolScreen() {
       style={[styles.root, { backgroundColor: colors.bg }]}
     >
       <AppleLargeHeader
-        title="Patrol"
+        title={t.patrolTitle}
         subtitle={
           hasActiveFilter
             ? `${filteredLogs.length} of ${stats.total} shown`
@@ -373,6 +424,27 @@ export default function PatrolScreen() {
               </Text>
             )}
 
+            {/* Open CAT-I / CAT-II / CAT-III Defect Summary */}
+            {(openCatCounts.c1 > 0 || openCatCounts.c2 > 0 || openCatCounts.c3 > 0) && (
+              <View style={{ flexDirection: 'row', gap: 6, marginBottom: 10 }}>
+                <View style={{ flex: 1, paddingVertical: 6, borderRadius: 10, backgroundColor: 'rgba(255,59,48,0.14)', alignItems: 'center' }}>
+                  <Text style={{ fontSize: 12, fontWeight: '800', color: '#FF3B30' }}>
+                    CAT-I: {openCatCounts.c1}
+                  </Text>
+                </View>
+                <View style={{ flex: 1, paddingVertical: 6, borderRadius: 10, backgroundColor: 'rgba(255,149,0,0.14)', alignItems: 'center' }}>
+                  <Text style={{ fontSize: 12, fontWeight: '800', color: '#FF9500' }}>
+                    CAT-II: {openCatCounts.c2}
+                  </Text>
+                </View>
+                <View style={{ flex: 1, paddingVertical: 6, borderRadius: 10, backgroundColor: 'rgba(52,199,89,0.14)', alignItems: 'center' }}>
+                  <Text style={{ fontSize: 12, fontWeight: '800', color: '#34C759' }}>
+                    CAT-III: {openCatCounts.c3}
+                  </Text>
+                </View>
+              </View>
+            )}
+
             {/* Status filter chips */}
             <ScrollView
               horizontal
@@ -381,11 +453,14 @@ export default function PatrolScreen() {
               contentContainerStyle={styles.filterRow}
             >
               <TouchableOpacity
-                onPress={() => setStatusFilter('ALL')}
+                onPress={() => {
+                  setShowUnpatrolled(false);
+                  setStatusFilter('ALL');
+                }}
                 style={[
                   styles.chip,
                   {
-                    backgroundColor: statusFilter === 'ALL' ? colors.primary : colors.glassTrack,
+                    backgroundColor: statusFilter === 'ALL' && !showUnpatrolled ? colors.primary : colors.glassTrack,
                     borderColor: 'transparent',
                   },
                 ]}
@@ -393,29 +468,49 @@ export default function PatrolScreen() {
                 <Text
                   style={[
                     styles.chipText,
-                    { color: statusFilter === 'ALL' ? '#FFFFFF' : colors.text },
+                    { color: statusFilter === 'ALL' && !showUnpatrolled ? '#FFFFFF' : colors.text },
                   ]}
                 >
-                  All
+                  {t.all}
                 </Text>
                 <View
                   style={[
                     styles.chipCountPill,
                     {
                       backgroundColor:
-                        statusFilter === 'ALL' ? 'rgba(255,255,255,0.24)' : colors.surface,
+                        statusFilter === 'ALL' && !showUnpatrolled ? 'rgba(255,255,255,0.24)' : colors.surface,
                     },
                   ]}
                 >
                   <Text
                     style={[
                       styles.chipCountText,
-                      { color: statusFilter === 'ALL' ? '#FFFFFF' : colors.textSecondary },
+                      { color: statusFilter === 'ALL' && !showUnpatrolled ? '#FFFFFF' : colors.textSecondary },
                     ]}
                   >
                     {stats.total}
                   </Text>
                 </View>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={() => setShowUnpatrolled((prev) => !prev)}
+                style={[
+                  styles.chip,
+                  {
+                    backgroundColor: showUnpatrolled ? '#FF9500' : colors.glassTrack,
+                    borderColor: 'transparent',
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.chipText,
+                    { color: showUnpatrolled ? '#FFFFFF' : colors.text },
+                  ]}
+                >
+                  {t.unpatrolled}
+                </Text>
               </TouchableOpacity>
 
               {PATROL_STATUS_LIST.map((st) => {
@@ -464,6 +559,75 @@ export default function PatrolScreen() {
                 </TouchableOpacity>
               )}
             </ScrollView>
+
+            {showUnpatrolled && (
+              <View
+                style={{
+                  marginTop: 6,
+                  marginBottom: 10,
+                  padding: 12,
+                  borderRadius: 16,
+                  backgroundColor: colors.surface,
+                  borderWidth: 1,
+                  borderColor: '#FF9500',
+                  gap: 6,
+                }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: '800', color: '#FF9500' }}>
+                  UNPATROLLED TOWERS ({unpatrolledTowers.length})
+                </Text>
+                {unpatrolledTowers.length === 0 ? (
+                  <Text style={{ fontSize: 12, color: colors.textMuted }}>
+                    Every loaded tower has at least one patrol log!
+                  </Text>
+                ) : (
+                  unpatrolledTowers.slice(0, 12).map((tw) => (
+                    <View
+                      key={tw.id}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        paddingVertical: 4,
+                        borderTopWidth: StyleSheet.hairlineWidth,
+                        borderTopColor: colors.separator,
+                      }}
+                    >
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>
+                          Loc {tw.locNo || tw.name}
+                        </Text>
+                        <Text style={{ fontSize: 11, color: colors.textMuted }} numberOfLines={1}>
+                          {tw.voltageLabel} · {tw.lineName}
+                        </Text>
+                      </View>
+                      <TouchableOpacity
+                        onPress={() => {
+                          requestMapJump({
+                            type: 'tower',
+                            towerId: tw.id,
+                            lineId: tw.lineId,
+                            latitude: tw.latitude,
+                            longitude: tw.longitude,
+                            zoom: 17,
+                          });
+                        }}
+                        style={{
+                          paddingHorizontal: 10,
+                          paddingVertical: 5,
+                          borderRadius: 10,
+                          backgroundColor: colors.infoSoft,
+                        }}
+                      >
+                        <Text style={{ fontSize: 11.5, fontWeight: '800', color: colors.primary }}>
+                          Map
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  ))
+                )}
+              </View>
+            )}
           </GlassScreenEnter>
         }
         ListEmptyComponent={
@@ -527,6 +691,15 @@ export default function PatrolScreen() {
                   </View>
                   {item.status !== 'OK' && (() => {
                     const wf = workflowMap[item.id] || 'Open';
+                    const cat = getDefectCat(item);
+                    const catColor =
+                      cat === 'CAT-I' ? '#FF3B30' : cat === 'CAT-II' ? '#FF9500' : '#34C759';
+                    const catBg =
+                      cat === 'CAT-I'
+                        ? 'rgba(255,59,48,0.16)'
+                        : cat === 'CAT-II'
+                          ? 'rgba(255,149,0,0.16)'
+                          : 'rgba(52,199,89,0.16)';
                     const wfColor =
                       wf === 'Resolved'
                         ? colors.success
@@ -540,26 +713,35 @@ export default function PatrolScreen() {
                           ? colors.warningSoft
                           : colors.dangerSoft;
                     return (
-                      <TouchableOpacity
-                        onPress={() => cycleDefectState(item.id)}
-                        activeOpacity={0.75}
-                        style={[styles.statusBadge, { backgroundColor: wfBg }]}
-                      >
-                        <Ionicons
-                          name={
-                            wf === 'Resolved'
-                              ? 'checkmark-done'
-                              : wf === 'In Progress'
-                                ? 'time-outline'
-                                : 'alert-circle-outline'
-                          }
-                          size={12}
-                          color={wfColor}
-                        />
-                        <Text style={[styles.statusText, { color: wfColor }]}>
-                          {wf}
-                        </Text>
-                      </TouchableOpacity>
+                      <>
+                        <TouchableOpacity
+                          onPress={() => cycleDefectCat(item)}
+                          activeOpacity={0.75}
+                          style={[styles.statusBadge, { backgroundColor: catBg }]}
+                        >
+                          <Text style={[styles.statusText, { color: catColor }]}>{cat}</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          onPress={() => cycleDefectState(item.id)}
+                          activeOpacity={0.75}
+                          style={[styles.statusBadge, { backgroundColor: wfBg }]}
+                        >
+                          <Ionicons
+                            name={
+                              wf === 'Resolved'
+                                ? 'checkmark-done'
+                                : wf === 'In Progress'
+                                  ? 'time-outline'
+                                  : 'alert-circle-outline'
+                            }
+                            size={12}
+                            color={wfColor}
+                          />
+                          <Text style={[styles.statusText, { color: wfColor }]}>
+                            {wf}
+                          </Text>
+                        </TouchableOpacity>
+                      </>
                     );
                   })()}
                   <Text style={[styles.timeText, { color: colors.textMuted, marginLeft: 'auto' }]}>

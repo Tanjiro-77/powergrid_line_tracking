@@ -5,6 +5,7 @@ import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { useTheme } from '@/src/context/ThemeContext';
 import {
   FaultEstimate,
+  FaultHotspot,
   LatLng,
   LinePolygon,
   LinePolyline,
@@ -13,6 +14,12 @@ import {
   Tower,
 } from '@/src/types/grid';
 import type { MapCameraMove, MapViewHandle } from '@/src/components/TransmissionMap';
+import { readCachedTileDataUrl } from '@/src/utils/offlineTileCache';
+
+export interface RowCorridorShape {
+  color: string;
+  coordinates: LatLng[];
+}
 
 interface LeafletMapProps {
   mapRef: React.RefObject<MapViewHandle | null>;
@@ -23,6 +30,9 @@ interface LeafletMapProps {
   userLocation?: LatLng | null;
   polylines: LinePolyline[];
   polygons: LinePolygon[];
+  rowCorridors?: RowCorridorShape[];
+  hotspots?: FaultHotspot[];
+  patrolHeatmap?: boolean;
   towers: Tower[];
   selectedTower: Tower | null;
   faultEstimate: FaultEstimate | null;
@@ -240,7 +250,7 @@ const LEAFLET_HTML = `<!DOCTYPE html>
     if (window.GT_UPDATE && typeof L !== 'undefined') window.GT_UPDATE(p);
   }
 </script>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" onerror="var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js';s.onload=function(){if(window._gtPending){window.GT_UPDATE&&window.GT_UPDATE(window._gtPending);}};document.head.appendChild(s);"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" onerror="var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js';s.onload=function(){if(window._gtPending){window.GT_UPDATE&&window.GT_UPDATE(window._gtPending);}};s.onerror=function(){var m=document.getElementById('map');if(m){m.innerHTML='<div style=&quot;color:#CBD5E1;font-size:13px;font-weight:600;padding:36px 24px;text-align:center;line-height:1.5&quot;>Offline on first launch.<br/><br/>Connect once to cache the Expo Go map engine — or install the standalone GridTrace APK for built-in offline MapLibre maps.</div>';}};document.head.appendChild(s);"></script>
 <script>
 (function () {
   var map = null;
@@ -259,7 +269,19 @@ const LEAFLET_HTML = `<!DOCTYPE html>
   var measureGroup = null;
   var faultGroup = null;
   var gpsMarker = null;
-  var prevKeys = { poly: '', line: '', measure: '', place: '', tower: '', fault: '' };
+  var prevKeys = { poly: '', row: '', line: '', measure: '', place: '', tower: '', fault: '', hotspot: '' };
+  var pendingTiles = {};
+
+  window.GT_TILE_DATA = function (reqId, dataUrl) {
+    var img = pendingTiles[reqId];
+    if (img) {
+      delete pendingTiles[reqId];
+      if (dataUrl) {
+        img.setAttribute('data-gt-fallback', '1');
+        img.src = dataUrl;
+      }
+    }
+  };
 
   function post(obj) {
     try {
@@ -269,6 +291,19 @@ const LEAFLET_HTML = `<!DOCTYPE html>
 
   function esc(s) {
     return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  function makeCachedTileLayer(url, styleKey, opts) {
+    var layer = L.tileLayer(url, opts);
+    layer.on('tileerror', function (ev) {
+      var img = ev && ev.tile;
+      var coords = ev && ev.coords;
+      if (!img || !coords || img.getAttribute('data-gt-fallback') === '1') return;
+      var reqId = styleKey + '_' + coords.z + '_' + coords.x + '_' + coords.y;
+      pendingTiles[reqId] = img;
+      post({ type: 'tileReq', reqId: reqId, style: styleKey, z: coords.z, x: coords.x, y: coords.y });
+    });
+    return layer;
   }
 
   function setTiles(mapType, isDark) {
@@ -282,8 +317,9 @@ const LEAFLET_HTML = `<!DOCTYPE html>
 
     var opts = { maxZoom: 20, keepBuffer: 3, updateWhenIdle: false, updateWhenZooming: false };
     if (mapType === 'SATELLITE' || mapType === 'HYBRID') {
-      baseLayer = L.tileLayer(
+      baseLayer = makeCachedTileLayer(
         'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        'SATELLITE',
         Object.assign({}, opts, { maxNativeZoom: 18, attribution: '© Esri Satellite' })
       ).addTo(map);
       if (mapType === 'HYBRID') {
@@ -293,16 +329,18 @@ const LEAFLET_HTML = `<!DOCTYPE html>
         ).addTo(map);
       }
     } else if (mapType === 'TERRAIN') {
-      baseLayer = L.tileLayer(
+      baseLayer = makeCachedTileLayer(
         'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+        'TERRAIN',
         Object.assign({}, opts, { maxNativeZoom: 17, attribution: '© Esri Topo' })
       ).addTo(map);
     } else {
       var url = isDark
         ? 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'
         : 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
-      baseLayer = L.tileLayer(
+      baseLayer = makeCachedTileLayer(
         url,
+        'NORMAL',
         Object.assign({}, opts, { maxNativeZoom: isDark ? 16 : 17, attribution: '© Esri Streets' })
       ).addTo(map);
     }
@@ -448,11 +486,22 @@ const LEAFLET_HTML = `<!DOCTYPE html>
       gpsMarker = null;
     }
 
-    // Polygons (diff-checked so GPS/crosshair updates never redraw polygons)
-    var polyKey = JSON.stringify(p.polygons || []);
+    // Polygons + RoW Safety Corridors (diff-checked)
+    var polyKey = JSON.stringify([p.polygons || [], p.rowCorridors || []]);
     if (polyKey !== prevKeys.poly) {
       prevKeys.poly = polyKey;
       polyGroup.clearLayers();
+      (p.rowCorridors || []).forEach(function (rc) {
+        if (!rc.coords || rc.coords.length < 3) return;
+        L.polygon(rc.coords, {
+          color: rc.color || '#F59E0B',
+          fillColor: rc.color || '#F59E0B',
+          fillOpacity: 0.18,
+          weight: 1.5,
+          dashArray: '6,5',
+          interactive: false
+        }).addTo(polyGroup);
+      });
       (p.polygons || []).forEach(function (pg) {
         if (!pg.coords || pg.coords.length < 3) return;
         L.polygon(pg.coords, {
@@ -573,22 +622,34 @@ const LEAFLET_HTML = `<!DOCTYPE html>
       });
     }
 
-    // TWFL Fault Beacon (diff-checked)
-    var faultKey = JSON.stringify(p.faultPin || null);
+    // TWFL Fault Beacon & Repeat-Fault Hotspots (diff-checked)
+    var faultKey = JSON.stringify([p.faultPin || null, p.hotspots || []]);
     if (faultKey !== prevKeys.fault) {
       prevKeys.fault = faultKey;
       faultGroup.clearLayers();
+      (p.hotspots || []).forEach(function (hs) {
+        L.marker([hs.lat, hs.lng], {
+          interactive: false,
+          zIndexOffset: 750,
+          icon: L.divIcon({
+            className: '',
+            html: '<div class="gt-pin-wrap"><div class="gt-fault-pin" style="background:#EA580C;width:22px;height:22px;font-size:10px">' + hs.cnt + '</div><div class="gt-lbl" style="background:#9A3412;border-color:#FDBA74;color:#FFF">🔥 ' + esc(hs.lbl) + '</div></div>',
+            iconSize: [24, 24],
+            iconAnchor: [12, 12]
+          })
+        }).addTo(faultGroup);
+      });
       if (p.faultPin) {
         L.marker([p.faultPin.lat, p.faultPin.lng], {
           interactive: false,
           zIndexOffset: 900,
-        icon: L.divIcon({
-          className: '',
-          html: '<div class="gt-pin-wrap"><div class="gt-fault-pin">⚡</div><div class="gt-lbl gt-lbl-sel" style="background:#991B1B;border-color:#FCA5A5">' + esc(p.faultPin.lbl) + '</div></div>',
-          iconSize: [28, 28],
-          iconAnchor: [14, 14]
-        })
-      }).addTo(faultGroup);
+          icon: L.divIcon({
+            className: '',
+            html: '<div class="gt-pin-wrap"><div class="gt-fault-pin">⚡</div><div class="gt-lbl gt-lbl-sel" style="background:#991B1B;border-color:#FCA5A5">' + esc(p.faultPin.lbl) + '</div></div>',
+            iconSize: [28, 28],
+            iconAnchor: [14, 14]
+          })
+        }).addTo(faultGroup);
       }
     }
 
@@ -622,6 +683,9 @@ export const LeafletMap = React.memo(function LeafletMap({
   userLocation = null,
   polylines,
   polygons,
+  rowCorridors = [],
+  hotspots = [],
+  patrolHeatmap = false,
   towers,
   selectedTower,
   faultEstimate,
@@ -664,6 +728,16 @@ export const LeafletMap = React.memo(function LeafletMap({
   }));
 
   const payload = useMemo(() => {
+    const nowMs = Date.now();
+    const getHeatColor = (t: Tower): string => {
+      if (t.latestPatrolStatus && t.latestPatrolStatus !== 'OK') return '#FF2D55'; // Open issue
+      if (!t.latestPatrolAt) return '#FF3B30'; // Never patrolled
+      const ageDays = (nowMs - t.latestPatrolAt) / 86400_000;
+      if (ageDays <= 30) return '#34C759'; // Fresh <30d
+      if (ageDays <= 90) return '#FF9500'; // Due 30-90d
+      return '#FF3B30'; // Overdue >90d
+    };
+
     const tList = towers.slice(0, liteMapMode ? 220 : 450).map((t) => {
       const isSub = t.category === 'substation';
       const isCross = t.category === 'crossing';
@@ -673,7 +747,7 @@ export const LeafletMap = React.memo(function LeafletMap({
         lat: t.latitude,
         lng: t.longitude,
         cat: t.category || 'tower',
-        color: t.lineColor || '#0284C7',
+        color: patrolHeatmap && !isSub ? getHeatColor(t) : t.lineColor || '#0284C7',
         sel: selectedTower?.id === t.id ? 1 : 0,
         lbl: isSub
           ? t.name
@@ -710,6 +784,18 @@ export const LeafletMap = React.memo(function LeafletMap({
         strokeColor: pg.strokeColor,
         coords: pg.coordinates.map((c) => [c.latitude, c.longitude]),
       })),
+      rowCorridors: rowCorridors.map((rc) => ({
+        color: rc.color,
+        coords: rc.coordinates.map((c) => [c.latitude, c.longitude]),
+      })),
+      hotspots: hotspots
+        .filter((h) => h.latitude !== null && h.longitude !== null)
+        .map((h) => ({
+          lat: h.latitude as number,
+          lng: h.longitude as number,
+          cnt: h.count,
+          lbl: `${h.fromTowerLoc}–${h.toTowerLoc}`,
+        })),
       polylines: polylines.map((pl) => ({
         color: pl.color,
         width: pl.width,
@@ -750,6 +836,9 @@ export const LeafletMap = React.memo(function LeafletMap({
     locationGranted,
     userLocation,
     polygons,
+    rowCorridors,
+    hotspots,
+    patrolHeatmap,
     polylines,
     faultEstimate,
     measurePoints,
@@ -794,6 +883,16 @@ export const LeafletMap = React.memo(function LeafletMap({
         if (hit && onPlacePressRef.current) onPlacePressRef.current(hit);
       } else if (msg.type === 'tap' && onMapPressRef.current) {
         onMapPressRef.current({ latitude: msg.lat, longitude: msg.lng });
+      } else if (msg.type === 'tileReq') {
+        const reqStyle = (msg.style === 'NORMAL' || msg.style === 'TERRAIN' ? msg.style : 'SATELLITE') as MapLayerType;
+        readCachedTileDataUrl(reqStyle, Number(msg.z), Number(msg.x), Number(msg.y))
+          .then((dataUrl) => {
+            if (!dataUrl) return;
+            webRef.current?.injectJavaScript(
+              `window.GT_TILE_DATA && window.GT_TILE_DATA(${JSON.stringify(String(msg.reqId))}, ${JSON.stringify(dataUrl)}); true;`
+            );
+          })
+          .catch(() => {});
       }
     } catch {
       // Ignore malformed messages

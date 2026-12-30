@@ -3,11 +3,12 @@ import { Platform, StyleSheet, Text, View } from 'react-native';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import type { Feature, FeatureCollection, LineString, Point, Polygon } from 'geojson';
 
-import { LeafletMap } from '@/src/components/LeafletMap';
+import { LeafletMap, type RowCorridorShape } from '@/src/components/LeafletMap';
 import { getFreeMapStyle } from '@/src/constants/mapStyles';
 import { useTheme } from '@/src/context/ThemeContext';
 import {
   FaultEstimate,
+  FaultHotspot,
   LatLng,
   LinePolygon,
   LinePolyline,
@@ -59,6 +60,9 @@ interface TransmissionMapProps {
   userLocation?: LatLng | null;
   polylines: LinePolyline[];
   polygons: LinePolygon[];
+  rowCorridors?: RowCorridorShape[];
+  hotspots?: FaultHotspot[];
+  patrolHeatmap?: boolean;
   towers: Tower[];
   selectedTower: Tower | null;
   faultEstimate: FaultEstimate | null;
@@ -88,6 +92,8 @@ const NativeMapLibreMap = React.memo(function NativeMapLibreMap({
   locationGranted,
   polylines,
   polygons,
+  rowCorridors = [],
+  patrolHeatmap = false,
   towers,
   selectedTower,
   faultEstimate,
@@ -149,28 +155,50 @@ const NativeMapLibreMap = React.memo(function NativeMapLibreMap({
   const polygonGeoJson = useMemo<FeatureCollection<Polygon>>(
     () => ({
       type: 'FeatureCollection',
-      features: polygons
-        .filter((pg) => pg.coordinates.length >= 3)
-        .map((pg): Feature<Polygon> => {
-          const ring = pg.coordinates.map((c) => [c.longitude, c.latitude]);
-          const first = ring[0];
-          const last = ring[ring.length - 1];
-          if (first[0] !== last[0] || first[1] !== last[1]) {
-            ring.push([first[0], first[1]]);
-          }
-          return {
-            type: 'Feature',
-            id: pg.id,
-            properties: {
-              strokeColor: pg.strokeColor || '#0284C7',
-              fillColor: pg.strokeColor || '#0284C7',
-              name: pg.name,
-            },
-            geometry: { type: 'Polygon', coordinates: [ring] },
-          };
-        }),
+      features: [
+        ...rowCorridors
+          .filter((rc) => rc.coordinates.length >= 3)
+          .map((rc, idx): Feature<Polygon> => {
+            const ring = rc.coordinates.map((c) => [c.longitude, c.latitude]);
+            const first = ring[0];
+            const last = ring[ring.length - 1];
+            if (first[0] !== last[0] || first[1] !== last[1]) {
+              ring.push([first[0], first[1]]);
+            }
+            return {
+              type: 'Feature',
+              id: `row_${idx}`,
+              properties: {
+                strokeColor: rc.color || '#F59E0B',
+                fillColor: rc.color || '#F59E0B',
+                name: 'RoW Corridor',
+              },
+              geometry: { type: 'Polygon', coordinates: [ring] },
+            };
+          }),
+        ...polygons
+          .filter((pg) => pg.coordinates.length >= 3)
+          .map((pg): Feature<Polygon> => {
+            const ring = pg.coordinates.map((c) => [c.longitude, c.latitude]);
+            const first = ring[0];
+            const last = ring[ring.length - 1];
+            if (first[0] !== last[0] || first[1] !== last[1]) {
+              ring.push([first[0], first[1]]);
+            }
+            return {
+              type: 'Feature',
+              id: pg.id,
+              properties: {
+                strokeColor: pg.strokeColor || '#0284C7',
+                fillColor: pg.strokeColor || '#0284C7',
+                name: pg.name,
+              },
+              geometry: { type: 'Polygon', coordinates: [ring] },
+            };
+          }),
+      ],
     }),
-    [polygons]
+    [polygons, rowCorridors]
   );
 
   // Transmission line paths + fault span + optional OSRM road route
@@ -248,13 +276,24 @@ const NativeMapLibreMap = React.memo(function NativeMapLibreMap({
       const isSub = t.category === 'substation';
       const isCrossing = t.category === 'crossing';
       const isAngle = t.category === 'angle_point';
+      const heatColor = (() => {
+        if (!patrolHeatmap || isSub) return null;
+        if (t.latestPatrolStatus && t.latestPatrolStatus !== 'OK') return '#FF2D55';
+        if (!t.latestPatrolAt) return '#FF3B30';
+        const ageDays = (Date.now() - t.latestPatrolAt) / 86400_000;
+        if (ageDays <= 30) return '#34C759';
+        if (ageDays <= 90) return '#FF9500';
+        return '#FF3B30';
+      })();
       const markerColor = isSelected
         ? '#0EA5E9'
-        : isCrossing
-          ? '#D97706'
-          : isSub
-            ? '#0F172A'
-            : t.lineColor || '#0284C7';
+        : heatColor
+          ? heatColor
+          : isCrossing
+            ? '#D97706'
+            : isSub
+              ? '#0F172A'
+              : t.lineColor || '#0284C7';
       features.push({
         type: 'Feature',
         id: t.id,

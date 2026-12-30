@@ -4,10 +4,13 @@ import JSZip from 'jszip';
 
 import {
   getAllLines,
+  getAllTowerPhotos,
   getDb,
   getEarthReadings,
+  getFaultEvents,
   getPatrolLogs,
   getSavedPlaces,
+  getSetting,
   getTowersForLine,
 } from '@/src/db/database';
 import { LatLng, Tower, TransmissionLine } from '@/src/types/grid';
@@ -38,7 +41,7 @@ export const DEFAULT_EXPORT_OPTIONS: ExportOptions = {
   includeBoundaries: true,
   includePatrolLogs: true,
   includePlaces: true,
-  includeEarthReadings: false,
+  includeEarthReadings: true,
   labelStyle: 'full',
   includeHtmlTable: true,
   includeExtendedData: true,
@@ -986,12 +989,66 @@ export async function runCustomExport(opts: ExportOptions): Promise<number> {
     return rowCount;
   }
 
-  // Full JSON backup
-  const [patrolLogs, savedPlaces, earthReadings] = await Promise.all([
-    opts.includePatrolLogs ? getPatrolLogs({ limit: 1000 }) : Promise.resolve([]),
+  // Full JSON backup (includes PTW permits, bay contacts, settings, fault events, photo metadata & POWERGRID registers)
+  const [
+    patrolLogs,
+    savedPlaces,
+    earthReadings,
+    faultEvents,
+    towerPhotos,
+    permitsRaw,
+    bayContactsRaw,
+    appSettingsRaw,
+    thermalLogsRaw,
+    crossingNotesRaw,
+    spareStockRaw,
+    defectCatsRaw,
+    defectStatesRaw,
+    switchyardBaysRaw,
+  ] = await Promise.all([
+    opts.includePatrolLogs ? getPatrolLogs({ limit: 5000 }) : Promise.resolve([]),
     opts.includePlaces ? getSavedPlaces() : Promise.resolve([]),
     opts.includeEarthReadings ? getEarthReadings() : Promise.resolve([]),
+    getFaultEvents(undefined, 5000),
+    getAllTowerPhotos(5000),
+    getSetting('gridtrace_ptw_permits_v1'),
+    getSetting('gridtrace_bay_contacts_v1'),
+    getSetting('gridtrace_app_settings_v1'),
+    getSetting('gridtrace_thermal_logs_v1'),
+    getSetting('gridtrace_crossing_notes_v1'),
+    getSetting('gridtrace_spare_stock_v1'),
+    getSetting('gridtrace_defect_categories_v1'),
+    getSetting('gridtrace_defect_states_v1'),
+    getSetting('gridtrace_switchyard_bays_v1'),
   ]);
+  const safeParse = (raw: string | null) => {
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  };
+  const ptwPermitsParsed = safeParse(permitsRaw);
+  const ptwPermits: any[] = Array.isArray(ptwPermitsParsed) ? ptwPermitsParsed : [];
+  const bayContactsParsed = safeParse(bayContactsRaw);
+  const bayContacts: Record<string, any> | null =
+    bayContactsParsed && typeof bayContactsParsed === 'object' && !Array.isArray(bayContactsParsed)
+      ? bayContactsParsed
+      : null;
+  const appSettingsParsed = safeParse(appSettingsRaw);
+  const appSettings: Record<string, any> | null =
+    appSettingsParsed && typeof appSettingsParsed === 'object' && !Array.isArray(appSettingsParsed)
+      ? appSettingsParsed
+      : null;
+  const extraSettings: Record<string, string> = {};
+  if (thermalLogsRaw) extraSettings.gridtrace_thermal_logs_v1 = thermalLogsRaw;
+  if (crossingNotesRaw) extraSettings.gridtrace_crossing_notes_v1 = crossingNotesRaw;
+  if (spareStockRaw) extraSettings.gridtrace_spare_stock_v1 = spareStockRaw;
+  if (defectCatsRaw) extraSettings.gridtrace_defect_categories_v1 = defectCatsRaw;
+  if (defectStatesRaw) extraSettings.gridtrace_defect_states_v1 = defectStatesRaw;
+  if (switchyardBaysRaw) extraSettings.gridtrace_switchyard_bays_v1 = switchyardBaysRaw;
+
   const towersByLine: Record<string, any[]> = {};
   if (opts.includeTowers) {
     for (const l of lines) {
@@ -1000,12 +1057,19 @@ export async function runCustomExport(opts: ExportOptions): Promise<number> {
   }
   const payload = {
     app: 'GridTrace POWERGRID Offline GIS',
+    schemaVersion: 3,
     exportedAt: new Date().toISOString(),
     lines,
     towersByLine,
     patrolLogs,
     savedPlaces,
     earthReadings,
+    faultEvents,
+    towerPhotos,
+    ptwPermits,
+    bayContacts,
+    appSettings,
+    extraSettings,
   };
   await deliverExportFile(
     `${baseName}_Backup.json`,
@@ -1013,7 +1077,14 @@ export async function runCustomExport(opts: ExportOptions): Promise<number> {
     'application/json',
     `${baseName}_Backup.json`
   );
-  return lines.length + patrolLogs.length + savedPlaces.length + earthReadings.length;
+  return (
+    lines.length +
+    patrolLogs.length +
+    savedPlaces.length +
+    earthReadings.length +
+    faultEvents.length +
+    ptwPermits.length
+  );
 }
 
 // Convenience wrappers kept compatible with existing callers
@@ -1135,4 +1206,62 @@ export async function exportEarthCsv(): Promise<number> {
     'Earth Resistance CSV'
   );
   return rowsData.length;
+}
+
+/**
+ * Office/SAP-PM-friendly Defect Register CSV linking Patrol Logs with
+ * CAT-I / CAT-II / CAT-III priority and workflow state.
+ */
+export async function exportDefectRegisterCsv(): Promise<number> {
+  const [logs, catsRaw, statesRaw] = await Promise.all([
+    getPatrolLogs({ limit: 5000 }),
+    getSetting('gridtrace_defect_categories_v1'),
+    getSetting('gridtrace_defect_states_v1'),
+  ]);
+  if (logs.length === 0) return 0;
+
+  let cats: Record<string, string> = {};
+  let states: Record<string, string> = {};
+  try {
+    const p = catsRaw ? JSON.parse(catsRaw) : {};
+    if (p && typeof p === 'object') cats = p;
+  } catch {}
+  try {
+    const s = statesRaw ? JSON.parse(statesRaw) : {};
+    if (s && typeof s === 'object') states = s;
+  } catch {}
+
+  const defaultCat = (status: string): string => {
+    if (status === 'OK') return 'OK';
+    if (status === 'Tripping/Flashover') return 'CAT-I';
+    if (status === 'Insulator/Hardware' || status === 'Foundation') return 'CAT-II';
+    return 'CAT-III';
+  };
+
+  const header = 'Date,Line,Voltage,LocNo,DefectCategory,PatrolStatus,WorkflowState,ChainageKm,Lat,Lng,Remark';
+  const rows = logs.map((l) => {
+    const cat = cats[l.id] || defaultCat(l.status);
+    const wf = l.status === 'OK' ? 'Closed' : states[l.id] || 'Open';
+    return [
+      escapeCsv(new Date(l.createdAt).toLocaleDateString('en-IN')),
+      escapeCsv(l.lineName),
+      escapeCsv(l.voltageLabel),
+      escapeCsv(l.towerLocNo),
+      escapeCsv(cat),
+      escapeCsv(l.status),
+      escapeCsv(wf),
+      l.cumulativeKm.toFixed(3),
+      l.latitude.toFixed(6),
+      l.longitude.toFixed(6),
+      escapeCsv(l.remark),
+    ].join(',');
+  });
+
+  await deliverExportFile(
+    `GridTrace_Defect_Register_${safeFileStamp()}.csv`,
+    [header, ...rows].join('\n'),
+    'text/csv',
+    'POWERGRID Defect Register CSV'
+  );
+  return logs.length;
 }

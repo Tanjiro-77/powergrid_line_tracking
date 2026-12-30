@@ -44,6 +44,8 @@ import {
   MapViewHandle,
   TransmissionMap,
 } from '@/src/components/TransmissionMap';
+import { QuickWalkBar } from '@/src/components/QuickWalkBar';
+import { WalkToTowerHud } from '@/src/components/WalkToTowerHud';
 import {
   hasSeenWelcomeTour,
   WelcomeTourModal,
@@ -52,9 +54,11 @@ import { useGrid } from '@/src/context/GridContext';
 import { useSettings } from '@/src/context/SettingsContext';
 import { useTheme } from '@/src/context/ThemeContext';
 import {
+  addPatrolLog,
   deleteTowerById,
   findNearestTower,
   getAdjacentTower,
+  getFaultHotspots,
   getSavedPlaces,
   getTowerById,
   getTowersForLine,
@@ -64,6 +68,7 @@ import {
 } from '@/src/db/database';
 import {
   FaultEstimate,
+  FaultHotspot,
   LatLng,
   LinePolygon,
   LinePolyline,
@@ -76,7 +81,9 @@ import {
   bearingDegrees,
   bearingToCompass,
   boundsCenterAndZoom,
+  buildCorridorPolygonCoords,
   cameraToViewportBounds,
+  DEFAULT_ROW_WIDTH_M,
   fetchFreeElevationM,
   formatArea,
   formatDD,
@@ -165,6 +172,11 @@ export default function MapScreen() {
   const [elevLoading, setElevLoading] = useState(false);
   const [placesVisible, setPlacesVisible] = useState(false);
   const [savedPlaces, setSavedPlaces] = useState<SavedPlace[]>([]);
+  const [hotspots, setHotspots] = useState<FaultHotspot[]>([]);
+  const [showCompassHud, setShowCompassHud] = useState(false);
+  const [quickWalkTowers, setQuickWalkTowers] = useState<Tower[]>([]);
+  const [quickWalkIdx, setQuickWalkIdx] = useState(0);
+  const [quickWalkBusy, setQuickWalkBusy] = useState(false);
 
   // Self-Mapping / Field Survey Builder state
   const [surveyMode, setSurveyMode] = useState(false);
@@ -176,10 +188,12 @@ export default function MapScreen() {
 
   const loadPlaces = useCallback(async () => {
     try {
-      const rows = await getSavedPlaces();
+      const [rows, hs] = await Promise.all([getSavedPlaces(), getFaultHotspots(2)]);
       setSavedPlaces(rows);
+      setHotspots(hs);
     } catch {
       setSavedPlaces([]);
+      setHotspots([]);
     }
   }, []);
 
@@ -313,6 +327,7 @@ export default function MapScreen() {
         includeTowers: layerOptions.towers,
         includeSubstations: layerOptions.substations,
         includeCrossings: layerOptions.crossings,
+        includePatrolStatus: Boolean(layerOptions.patrolHeatmap),
       });
       setVisibleTowers(rows);
     },
@@ -637,6 +652,25 @@ export default function MapScreen() {
                 break;
               }
             }
+            // Also alert distinctly when approaching a repeat-fault hotspot span
+            for (const hs of hotspots) {
+              if (hs.latitude === null || hs.longitude === null) continue;
+              const hd = haversineMeters(here, { latitude: hs.latitude, longitude: hs.longitude });
+              if (hd <= settings.proximityRadiusM * 1.5) {
+                const key = `hs_${hs.lineId}_${hs.fromTowerLoc}`;
+                const lastHsTs = lastRadarAlertRef.current[key] || 0;
+                if (now - lastHsTs > 120000) {
+                  lastRadarAlertRef.current[key] = now;
+                  Vibration.vibrate([0, 200, 120, 200]);
+                  showGridToast(
+                    `🔥 Repeat-Fault Hotspot: Loc ${hs.fromTowerLoc}–${hs.toTowerLoc} (${Math.round(hd)} m)`,
+                    'warning',
+                    4000
+                  );
+                }
+                break;
+              }
+            }
           }
         );
       } catch {
@@ -680,7 +714,88 @@ export default function MapScreen() {
   );
 
   const hasActiveMode = Boolean(faultEstimate || showCrosshair || surveyMode || measureActive);
-  const anyToolActive = measureActive || showCrosshair || isTilted;
+  const anyToolActive = measureActive || showCrosshair || isTilted || showCompassHud || quickWalkTowers.length > 0;
+
+  const rowCorridors = useMemo(() => {
+    if (!layerOptions.rowCorridor || polylines.length === 0) return [];
+    const lineById = new Map(lines.map((l) => [l.id, l]));
+    return polylines
+      .map((pl) => {
+        const line = lineById.get(pl.lineId);
+        const widthM = DEFAULT_ROW_WIDTH_M[line?.voltageClass || 'OTHER'] ?? 20;
+        const coords = buildCorridorPolygonCoords(pl.coordinates, widthM);
+        return {
+          color: pl.color || line?.color || '#F59E0B',
+          coordinates: coords,
+        };
+      })
+      .filter((rc) => rc.coordinates.length >= 3);
+  }, [layerOptions.rowCorridor, polylines, lines]);
+
+  const startQuickWalk = useCallback(async () => {
+    const targetLineId = selectedTower?.lineId || lines.find((l) => l.visible)?.id || lines[0]?.id;
+    if (!targetLineId) {
+      showToastHint('Import a line first to start Quick-Walk Patrol');
+      return;
+    }
+    const list = await getTowersForLine(targetLineId);
+    if (list.length === 0) {
+      showToastHint('Selected line has no towers');
+      return;
+    }
+    const startIdx = selectedTower ? Math.max(0, list.findIndex((t) => t.id === selectedTower.id)) : 0;
+    setQuickWalkTowers(list);
+    setQuickWalkIdx(startIdx);
+    const t = list[startIdx];
+    flyTo({ latitude: t.latitude, longitude: t.longitude }, Math.max(16.5, lastCameraRef.current.zoom));
+    showToastHint(`Quick-Walk started (${list.length} towers)`);
+  }, [selectedTower, lines, flyTo]);
+
+  const handleQuickWalkLog = useCallback(
+    async (status: 'OK' | 'Insulator/Hardware') => {
+      const cur = quickWalkTowers[quickWalkIdx];
+      if (!cur || quickWalkBusy) return;
+      setQuickWalkBusy(true);
+      try {
+        await addPatrolLog({
+          tower: cur,
+          status,
+          remark: status === 'OK' ? 'Quick-Walk OK' : 'Flagged during Quick-Walk',
+        });
+        await refreshLines();
+        showToastHint(`Loc ${cur.locNo || cur.name} → ${status}`);
+        if (quickWalkIdx < quickWalkTowers.length - 1) {
+          const nextIdx = quickWalkIdx + 1;
+          setQuickWalkIdx(nextIdx);
+          const nt = quickWalkTowers[nextIdx];
+          flyTo({ latitude: nt.latitude, longitude: nt.longitude }, Math.max(16.5, lastCameraRef.current.zoom));
+        }
+      } finally {
+        setQuickWalkBusy(false);
+      }
+    },
+    [quickWalkTowers, quickWalkIdx, quickWalkBusy, refreshLines, flyTo]
+  );
+
+  const compassTarget = faultEstimate
+    ? {
+        coord: faultEstimate.interpolatedCoord,
+        label: `Fault ${faultEstimate.inputDistanceKm.toFixed(2)} km`,
+      }
+    : selectedTower
+      ? {
+          coord: { latitude: selectedTower.latitude, longitude: selectedTower.longitude },
+          label: `Loc ${selectedTower.locNo || selectedTower.name}`,
+        }
+      : quickWalkTowers[quickWalkIdx]
+        ? {
+            coord: {
+              latitude: quickWalkTowers[quickWalkIdx].latitude,
+              longitude: quickWalkTowers[quickWalkIdx].longitude,
+            },
+            label: `Loc ${quickWalkTowers[quickWalkIdx].locNo || quickWalkTowers[quickWalkIdx].name}`,
+          }
+        : null;
 
   return (
     <View style={styles.root}>
@@ -694,6 +809,9 @@ export default function MapScreen() {
           userLocation={userLocation}
           polylines={polylines}
           polygons={polygons}
+          rowCorridors={rowCorridors}
+          hotspots={hotspots}
+          patrolHeatmap={Boolean(layerOptions.patrolHeatmap)}
           towers={visibleTowers}
           selectedTower={selectedTower}
           faultEstimate={faultEstimate}
@@ -1173,6 +1291,45 @@ export default function MapScreen() {
         )}
       </SafeAreaView>
 
+      {/* Walk-to-Tower Live Compass Arrow HUD */}
+      {showCompassHud && compassTarget && (
+        <View style={{ position: 'absolute', left: 12, right: 68, bottom: quickWalkTowers.length > 0 ? 128 : 74, zIndex: 18 }}>
+          <WalkToTowerHud
+            userLocation={userLocation}
+            target={compassTarget.coord}
+            targetLabel={compassTarget.label}
+            onClose={() => setShowCompassHud(false)}
+          />
+        </View>
+      )}
+
+      {/* One-handed Quick-Walk Patrol Bar */}
+      {quickWalkTowers.length > 0 && quickWalkTowers[quickWalkIdx] && (
+        <View style={{ position: 'absolute', left: 12, right: 68, bottom: 70, zIndex: 19 }}>
+          <QuickWalkBar
+            tower={quickWalkTowers[quickWalkIdx]}
+            index={quickWalkIdx}
+            total={quickWalkTowers.length}
+            busy={quickWalkBusy}
+            onPrev={() => {
+              const prevIdx = Math.max(0, quickWalkIdx - 1);
+              setQuickWalkIdx(prevIdx);
+              const t = quickWalkTowers[prevIdx];
+              flyTo({ latitude: t.latitude, longitude: t.longitude }, Math.max(16.5, lastCameraRef.current.zoom));
+            }}
+            onNext={() => {
+              const nextIdx = Math.min(quickWalkTowers.length - 1, quickWalkIdx + 1);
+              setQuickWalkIdx(nextIdx);
+              const t = quickWalkTowers[nextIdx];
+              flyTo({ latitude: t.latitude, longitude: t.longitude }, Math.max(16.5, lastCameraRef.current.zoom));
+            }}
+            onMarkOk={() => handleQuickWalkLog('OK')}
+            onMarkIssue={() => handleQuickWalkLog('Insulator/Hardware')}
+            onExit={() => setQuickWalkTowers([])}
+          />
+        </View>
+      )}
+
       {/* Apple iOS 26 Liquid Glass right controls (4 spring-animated blur orbs) */}
       <View style={[styles.rightControls, { bottom: 16 }]}>
         <GlassIconButton
@@ -1560,6 +1717,32 @@ export default function MapScreen() {
                       onPress: () => {
                         setToolsSheetVisible(false);
                         setOfflineTilesVisible(true);
+                      },
+                    },
+                    {
+                      icon: 'walk-outline' as const,
+                      bg: '#34C759',
+                      title: quickWalkTowers.length > 0 ? 'Stop Quick-Walk Patrol' : 'Quick-Walk Patrol Mode',
+                      desc: 'One-handed Prev · OK · Issue · Next strip.',
+                      active: quickWalkTowers.length > 0,
+                      onPress: () => {
+                        setToolsSheetVisible(false);
+                        if (quickWalkTowers.length > 0) {
+                          setQuickWalkTowers([]);
+                        } else {
+                          startQuickWalk().catch(() => {});
+                        }
+                      },
+                    },
+                    {
+                      icon: 'compass-outline' as const,
+                      bg: '#007AFF',
+                      title: showCompassHud ? 'Hide Walk-to-Tower Arrow' : 'Walk-to-Tower Compass Arrow',
+                      desc: 'Live bearing arrow & distance to tower/fault.',
+                      active: showCompassHud,
+                      onPress: () => {
+                        setToolsSheetVisible(false);
+                        setShowCompassHud((prev) => !prev);
                       },
                     },
                   ],

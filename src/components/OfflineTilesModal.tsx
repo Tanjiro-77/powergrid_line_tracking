@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Modal,
@@ -8,7 +8,6 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -16,6 +15,12 @@ import { GlassGrabber, GlassSegmentedControl, IosIconTile } from '@/src/componen
 import { showGridToast } from '@/src/components/GridToast';
 import { useTheme } from '@/src/context/ThemeContext';
 import { MapLayerType, TransmissionLine } from '@/src/types/grid';
+import {
+  clearOfflineTileCache,
+  createMapLibreOfflinePackIfAvailable,
+  downloadAndCacheTile,
+  getOfflineTileCacheStats,
+} from '@/src/utils/offlineTileCache';
 
 interface OfflineTilesModalProps {
   visible: boolean;
@@ -37,14 +42,10 @@ function latToTileY(lat: number, z: number): number {
   );
 }
 
-function buildTileUrl(style: MapLayerType, z: number, x: number, y: number): string {
-  if (style === 'NORMAL') {
-    return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${y}/${x}`;
-  }
-  if (style === 'TERRAIN') {
-    return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/${z}/${y}/${x}`;
-  }
-  return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
+interface TileCoord {
+  z: number;
+  x: number;
+  y: number;
 }
 
 export function OfflineTilesModal({ visible, onClose, lines }: OfflineTilesModalProps) {
@@ -55,15 +56,24 @@ export function OfflineTilesModal({ visible, onClose, lines }: OfflineTilesModal
   const [running, setRunning] = useState(false);
   const [doneCount, setDoneCount] = useState(0);
   const [totalCount, setTotalCount] = useState(0);
+  const [cacheStats, setCacheStats] = useState({ count: 0, bytes: 0 });
   const cancelRef = useRef(false);
+
+  const refreshStats = () => {
+    setCacheStats(getOfflineTileCacheStats());
+  };
+
+  useEffect(() => {
+    if (visible) refreshStats();
+  }, [visible]);
 
   const activeLine = lines.find((l) => l.id === selectedLineId) || lines[0] || null;
 
-  const tileUrls = useMemo(() => {
+  const tileCoords = useMemo(() => {
     if (!activeLine?.bounds) return [];
     const { minLat, maxLat, minLng, maxLng } = activeLine.bounds;
     const minZ = Math.max(12, maxZoom - 1);
-    const urls: string[] = [];
+    const out: TileCoord[] = [];
     for (let z = minZ; z <= maxZoom; z++) {
       const x1 = lngToTileX(minLng, z);
       const x2 = lngToTileX(maxLng, z);
@@ -71,42 +81,81 @@ export function OfflineTilesModal({ visible, onClose, lines }: OfflineTilesModal
       const y2 = latToTileY(minLat, z);
       for (let y = Math.min(y1, y2); y <= Math.max(y1, y2); y++) {
         for (let x = Math.min(x1, x2); x <= Math.max(x1, x2); x++) {
-          urls.push(buildTileUrl(mapStyle, z, x, y));
-          if (urls.length >= MAX_SAFE_TILES) return urls;
+          out.push({ z, x, y });
+          if (out.length >= MAX_SAFE_TILES) return out;
         }
       }
     }
-    return urls;
-  }, [activeLine, mapStyle, maxZoom]);
+    return out;
+  }, [activeLine, maxZoom]);
 
   const handleDownload = async () => {
-    if (!activeLine || tileUrls.length === 0) {
+    if (!activeLine || tileCoords.length === 0) {
       Alert.alert('Select Line', 'Import a line with valid coordinates first.');
       return;
     }
     cancelRef.current = false;
     setRunning(true);
     setDoneCount(0);
-    setTotalCount(tileUrls.length);
+    setTotalCount(tileCoords.length);
 
-    let ok = 0;
-    const batch = 6;
-    for (let i = 0; i < tileUrls.length; i += batch) {
+    let savedOk = 0;
+    let failed = 0;
+    const batch = 5;
+    for (let i = 0; i < tileCoords.length; i += batch) {
       if (cancelRef.current) break;
-      const chunk = tileUrls.slice(i, i + batch);
-      await Promise.all(
-        chunk.map((url) => Image.prefetch(url, 'disk').catch(() => false))
+      const chunk = tileCoords.slice(i, i + batch);
+      const results = await Promise.all(
+        chunk.map((tc) => downloadAndCacheTile(mapStyle, tc.z, tc.x, tc.y))
       );
-      ok += chunk.length;
-      setDoneCount(Math.min(tileUrls.length, ok));
+      for (const r of results) {
+        if (r === 'downloaded' || r === 'cached') savedOk++;
+        else failed++;
+      }
+      setDoneCount(Math.min(tileCoords.length, i + chunk.length));
     }
+
+    // Also register a native MapLibre offline pack when running as standalone APK
+    const nativePackOk = !cancelRef.current
+      ? await createMapLibreOfflinePackIfAvailable(
+          activeLine,
+          mapStyle,
+          Math.max(12, maxZoom - 1),
+          maxZoom
+        )
+      : false;
 
     setRunning(false);
+    refreshStats();
     if (cancelRef.current) {
-      showGridToast(`Cached ${ok} tiles (cancelled)`, 'warning');
+      showGridToast(`Saved ${savedOk} offline tiles (cancelled)`, 'warning');
+    } else if (savedOk === 0 && failed > 0) {
+      showGridToast('Download failed — check internet connection', 'danger');
     } else {
-      showGridToast(`Cached ${ok} offline tiles for "${activeLine.name}"!`, 'success');
+      showGridToast(
+        `Saved ${savedOk} offline tiles${nativePackOk ? ' + MapLibre pack' : ''} for "${activeLine.name}"!`,
+        'success'
+      );
     }
+  };
+
+  const handleClearCache = () => {
+    Alert.alert(
+      'Clear Offline Tiles',
+      `Delete ${cacheStats.count} cached map tile(s) (${(cacheStats.bytes / (1024 * 1024)).toFixed(1)} MB) from device storage?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Clear',
+          style: 'destructive',
+          onPress: () => {
+            clearOfflineTileCache();
+            refreshStats();
+            showGridToast('Offline tile cache cleared', 'success');
+          },
+        },
+      ]
+    );
   };
 
   const pct = totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
@@ -204,11 +253,23 @@ export function OfflineTilesModal({ visible, onClose, lines }: OfflineTilesModal
               ]}
             >
               <Text style={[styles.summaryTitle, { color: colors.text }]}>
-                {tileUrls.length} tiles (≈ {Math.max(1, Math.round((tileUrls.length * 24) / 1024))} MB)
+                {tileCoords.length} tiles (≈ {Math.max(1, Math.round((tileCoords.length * 24) / 1024))} MB)
               </Text>
               <Text style={[styles.summarySub, { color: colors.textMuted }]}>
-                Safely capped at {MAX_SAFE_TILES} tiles per corridor to keep your phone fast.
+                Stored directly on disk for offline Leaflet & MapLibre use (max {MAX_SAFE_TILES} tiles per corridor).
               </Text>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
+                <Text style={{ fontSize: 11.5, fontWeight: '700', color: colors.textSecondary }}>
+                  Cached on device: {cacheStats.count} tiles ({(cacheStats.bytes / (1024 * 1024)).toFixed(1)} MB)
+                </Text>
+                {cacheStats.count > 0 && !running && (
+                  <TouchableOpacity onPress={handleClearCache}>
+                    <Text style={{ fontSize: 11.5, fontWeight: '800', color: colors.danger }}>
+                      Clear
+                    </Text>
+                  </TouchableOpacity>
+                )}
+              </View>
               {running && (
                 <View style={{ marginTop: 8, gap: 4 }}>
                   <View style={[styles.track, { backgroundColor: colors.surfaceAlt }]}>

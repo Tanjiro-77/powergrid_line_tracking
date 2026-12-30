@@ -1,0 +1,194 @@
+name: Build Android APK (v1.1.0)
+
+on:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      abi:
+        description: 'CPU ABI for APK (arm64-v8a = smaller & recommended; arm64-v8a,armeabi-v7a = older 32-bit phones too)'
+        required: false
+        default: 'arm64-v8a'
+        type: choice
+        options:
+          - 'arm64-v8a'
+          - 'arm64-v8a,armeabi-v7a'
+      enable_minify:
+        description: 'Enable R8 minify & shrinkResources for smaller APK'
+        required: false
+        default: 'true'
+        type: choice
+        options:
+          - 'true'
+          - 'false'
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Build Release APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install npm dependencies
+        run: npm install --legacy-peer-deps --no-audit --no-fund
+
+      - name: Run TypeScript & unit tests
+        run: |
+          npx tsc --noEmit
+          npm run test
+
+      - name: Generate native Android project (Expo Prebuild)
+        env:
+          CI: '1'
+        run: npx expo prebuild --platform android --no-install --clean
+
+      - name: Configure Gradle memory, ABI, R8 & ProGuard rules
+        env:
+          TARGET_ABI: ${{ inputs.abi || 'arm64-v8a' }}
+          ENABLE_MINIFY: ${{ inputs.enable_minify || 'true' }}
+        run: |
+          set -e
+          PROPS="android/gradle.properties"
+
+          # Cleanly upsert a gradle.properties key without duplicates
+          set_prop() {
+            local key="$1"
+            local val="$2"
+            if grep -q "^${key}=" "$PROPS"; then
+              sed -i "s|^${key}=.*|${key}=${val}|" "$PROPS"
+            else
+              echo "${key}=${val}" >> "$PROPS"
+            fi
+          }
+
+          set_prop "org.gradle.jvmargs" "-Xmx4096m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8"
+          set_prop "reactNativeArchitectures" "${TARGET_ABI}"
+          set_prop "hermesEnabled" "true"
+          set_prop "android.enableMinifyInReleaseBuilds" "${ENABLE_MINIFY}"
+          set_prop "android.enableShrinkResourcesInReleaseBuilds" "${ENABLE_MINIFY}"
+
+          # Append safe ProGuard keep rules so R8 never strips MapLibre/Expo/SQLite/WebView bridges
+          cat >> android/app/proguard-rules.pro << 'EOF'
+
+          # --- GridTrace Release Keep Rules ---
+          -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod,SourceFile,LineNumberTable
+          -keep class com.facebook.react.** { *; }
+          -keep class com.facebook.hermes.** { *; }
+          -keep class com.facebook.jni.** { *; }
+          -keep class expo.modules.** { *; }
+          -keep class org.maplibre.** { *; }
+          -keep class org.maplibre.reactnative.** { *; }
+          -keep class com.reactnativecommunity.webview.** { *; }
+          -keep class org.sqlite.** { *; }
+          -dontwarn org.maplibre.**
+          -dontwarn okhttp3.**
+          -dontwarn okio.**
+          -dontwarn javax.annotation.**
+          -keepclassmembers class * {
+            @android.webkit.JavascriptInterface <methods>;
+          }
+          EOF
+
+      - name: Configure APK signing (Release keystore from secrets, or safe fallback)
+        id: signing
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -e
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > android/app/gridtrace-release.keystore
+            cat >> android/gradle.properties << EOF
+          GRIDTRACE_UPLOAD_STORE_FILE=gridtrace-release.keystore
+          GRIDTRACE_UPLOAD_STORE_PASSWORD=${KEYSTORE_PASS}
+          GRIDTRACE_UPLOAD_KEY_ALIAS=${KEY_ALIAS}
+          GRIDTRACE_UPLOAD_KEY_PASSWORD=${KEY_PASS}
+          EOF
+            node -e "
+              const fs = require('fs');
+              const p = 'android/app/build.gradle';
+              let g = fs.readFileSync(p, 'utf8');
+              const relSign = \`
+                      release {
+                          if (project.hasProperty('GRIDTRACE_UPLOAD_STORE_FILE')) {
+                              storeFile file(GRIDTRACE_UPLOAD_STORE_FILE)
+                              storePassword GRIDTRACE_UPLOAD_STORE_PASSWORD
+                              keyAlias GRIDTRACE_UPLOAD_KEY_ALIAS
+                              keyPassword GRIDTRACE_UPLOAD_KEY_PASSWORD
+                          }
+                      }\`;
+              g = g.replace(/signingConfigs\s*\{/, 'signingConfigs {' + relSign);
+              g = g.replace(
+                /(buildTypes\s*\{[\s\S]*?release\s*\{[\s\S]*?)signingConfig\s+signingConfigs\.debug/,
+                '\$1signingConfig signingConfigs.release'
+              );
+              fs.writeFileSync(p, g);
+            "
+            echo "signed_release=true" >> "$GITHUB_OUTPUT"
+            echo "Configured release keystore signing (Play Store / Indus Appstore ready)."
+          else
+            echo "signed_release=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Release keystore secrets not set. Building installable APK signed with debug key. Add ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD secrets before uploading to Play Store or PhonePe Indus Appstore."
+          fi
+
+      - name: Build Android APK (assembleRelease)
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Rename and verify APK
+        id: apk
+        run: |
+          set -e
+          SRC="android/app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$SRC" ]; then
+            echo "::error::Expected APK not found at $SRC"
+            exit 1
+          fi
+          APP_VER=$(node -p "require('./package.json').version")
+          DEST="GridTrace-v${APP_VER}-${{ inputs.abi || 'arm64-v8a' }}.apk"
+          cp "$SRC" "$DEST"
+          SIZE_MB=$(du -m "$DEST" | cut -f1)
+          echo "apk_path=$DEST" >> "$GITHUB_OUTPUT"
+          echo "app_version=$APP_VER" >> "$GITHUB_OUTPUT"
+          echo "APK ready: $DEST (~${SIZE_MB} MB)"
+          ls -lh "$DEST"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GridTrace-v${{ steps.apk.outputs.app_version }}-android-apk
+          path: ${{ steps.apk.outputs.apk_path }}
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Attach APK to GitHub Release (on v* tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ steps.apk.outputs.apk_path }}
+          generate_release_notes: true

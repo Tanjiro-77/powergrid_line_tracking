@@ -195,6 +195,73 @@ export interface LayerVisibilityOptions {
   polylines: boolean;
   substations: boolean;
   crossings: boolean;
+  patrolHeatmap?: boolean;
+  rowCorridor?: boolean;
+}
+
+export type FaultType =
+  | 'L-G'
+  | 'L-L'
+  | 'L-L-G'
+  | '3-Phase'
+  | 'Transient'
+  | 'Auto-Reclose';
+
+export type WeatherTag = 'Clear' | 'Rain' | 'Fog' | 'Storm/Lightning' | 'High Wind';
+
+export interface FaultEvent {
+  id: string;
+  lineId: string;
+  lineName: string;
+  endAKm: number | null;
+  endBKm: number | null;
+  totalLengthKm: number;
+  mismatchKm: number | null;
+  faultType: FaultType;
+  weather: WeatherTag;
+  restorationMin: number | null;
+  fromTowerLoc: string;
+  toTowerLoc: string;
+  latitude: number | null;
+  longitude: number | null;
+  remark: string;
+  occurredAt: number;
+}
+
+export interface FaultHotspot {
+  lineId: string;
+  lineName: string;
+  fromTowerLoc: string;
+  toTowerLoc: string;
+  count: number;
+  lastOccurredAt: number;
+  latitude: number | null;
+  longitude: number | null;
+}
+
+export interface TowerPhoto {
+  id: string;
+  towerId: string;
+  patrolLogId: string | null;
+  lineId: string;
+  locNo: string;
+  voltageLabel: string;
+  fileUri: string;
+  latitude: number | null;
+  longitude: number | null;
+  caption: string;
+  createdAt: number;
+}
+
+export interface LinePatrolCoverage {
+  lineId: string;
+  totalTowers: number;
+  patrolledEver: number;
+  recent30d: number;
+  aged30to90d: number;
+  staleOver90d: number;
+  openIssues: number;
+  pct: number;
 }
 
 export interface MapJumpTarget {

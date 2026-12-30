@@ -15,11 +15,31 @@
       "distribution": "internal",
       "android": {
         "buildType": "apk"
+      },
+      "env": {
+        "ORG_GRADLE_PROJECT_reactNativeArchitectures": "arm64-v8a",
+        "ORG_GRADLE_PROJECT_enableMinifyInReleaseBuilds": "true",
+        "ORG_GRADLE_PROJECT_enableShrinkResourcesInReleaseBuilds": "true"
+      }
+    },
+    "preview-compat": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "ORG_GRADLE_PROJECT_reactNativeArchitectures": "arm64-v8a,armeabi-v7a",
+        "ORG_GRADLE_PROJECT_enableMinifyInReleaseBuilds": "true",
+        "ORG_GRADLE_PROJECT_enableShrinkResourcesInReleaseBuilds": "true"
       }
     },
     "production": {
       "android": {
         "buildType": "app-bundle"
+      },
+      "env": {
+        "ORG_GRADLE_PROJECT_enableMinifyInReleaseBuilds": "true",
+        "ORG_GRADLE_PROJECT_enableShrinkResourcesInReleaseBuilds": "true"
       }
     }
   },

@@ -2,6 +2,24 @@
 
 All notable changes to **GridTrace** are documented in this file.
 
+## [1.1.0] — 2026-12-30
+
+### Added
+- **POWERGRID Substation & TLMC Suite:**
+  - PTW Earthing-Chain Safety Interlock (`ShiftPermitLogModal`): earthing/discharge rod locations, workmen count, isolator & earth-switch verification, and hard block preventing `Surrendered` status while rods remain on line.
+  - Shift Handover & Daily Diary (`ShiftHandoverModal`): formal Hindi / English WhatsApp register aggregating PTWs, trippings, pending defects, and high earth `Ω` alerts.
+  - Thermo-Vision (IR) Hotspot Log & Seasonal Checklists (`ThermalAndSeasonalModal`): `ΔT` auto-calculation + Pre-Monsoon & Winter/Fog checklists.
+  - Critical Crossing Register (`CrossingRegisterModal`), Restoration Kit & Store Stock (`SpareKitModal`), Switchyard Bay Equipment Cards (`SwitchyardBayModal`), and Emergency Control Room Dial Bar (`EmergencyDialBar`).
+  - `CAT-I / CAT-II / CAT-III` defect linking & `exportDefectRegisterCsv()`, plus upgraded Control Room / RLDC Trip Alert fields (Zone, A/R status, Carrier/DEF, DR time).
+- **Offline, Map & Field Upgrades:**
+  - Persistent disk tile cache (`offlineTileCache.ts`) with Leaflet `tileerror` base64 fallback bridge and MapLibre APK offline pack support.
+  - Patrol Coverage `%` badges, **Patrol Age** heatmap, **Unpatrolled** filter, **RoW Band** corridor overlay, **Walk-to-Tower Compass Arrow HUD**, **Quick-Walk Patrol Bar**, **Fault History & Repeat-Trip Hotspots**, **Earth Resistance Trend Chart** (`1/2/5/10 Ω`), **Geotagged Offline Tower Photos**, **Merge Two Lines**, **Team Delta Sync**, **Proximity Duplicate Guard (15 m)**, and optional **4-digit Local PIN Lock**.
+  - SQLite `PRAGMA user_version` v2 migrations, full JSON backup parity (`schemaVersion: 3`), expanded Hindi/Hinglish localization (`i18n.ts`), and `scripts/test-core.mjs`.
+
+### Fixed
+- **Joining Towers on Imported KML/KMZ Lines:** `recomputeLineGeometryAndChainage` now keeps native KML polylines intact and auto-draws lightweight joining segments for user-added `'Self Survey'` towers, uses batched prepared statements for 5x–10x faster updates, and avoids double-counting length.
+- **APK Size Optimization:** Configured `eas.json` (`arm64-v8a` preview profile + optional `preview-compat` + R8 minify/resource shrinking) and optimized `assets/developer-photo.jpg` (218 KB → 49.5 KB) with zero feature loss.
+
 ## [1.0.0] — 2026-12-30
 
 ### Added

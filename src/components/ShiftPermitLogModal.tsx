@@ -34,6 +34,11 @@ export type ShutdownType =
   | 'Insulator Work'
   | 'Hotline';
 
+export interface EarthingSetEntry {
+  locNo: string;
+  removed: boolean;
+}
+
 export interface ShiftPermit {
   id: string;
   ptwNumber: string;
@@ -43,6 +48,10 @@ export interface ShiftPermit {
   crewNames: string;
   supervisor: string;
   notes: string;
+  earthingSets?: EarthingSetEntry[];
+  workmenCount?: number;
+  isolatorVerified?: boolean;
+  earthSwitchVerified?: boolean;
   status: PermitStatus;
   issuedAt: number;
   surrenderedAt: number | null;
@@ -173,6 +182,10 @@ export function ShiftPermitLogModal({
   const [selectedLineId, setSelectedLineId] = useState<string | null>(null);
   const [customLineName, setCustomLineName] = useState('');
   const [ptwNumber, setPtwNumber] = useState('');
+  const [earthingInput, setEarthingInput] = useState('');
+  const [workmenInput, setWorkmenInput] = useState('');
+  const [isolatorVerified, setIsolatorVerified] = useState(false);
+  const [earthSwitchVerified, setEarthSwitchVerified] = useState(false);
   const [shutdownType, setShutdownType] = useState<ShutdownType>('Planned O&M');
   const [crewNames, setCrewNames] = useState('');
   const [supervisor, setSupervisor] = useState('');
@@ -240,6 +253,10 @@ export function ShiftPermitLogModal({
     setCrewNames('');
     setSupervisor('');
     setNotes('');
+    setEarthingInput('');
+    setWorkmenInput('');
+    setIsolatorVerified(false);
+    setEarthSwitchVerified(false);
   };
 
   const handleSelectLineChip = (line: TransmissionLine) => {
@@ -278,6 +295,13 @@ export function ShiftPermitLogModal({
       return;
     }
 
+    const parsedEarthingSets: EarthingSetEntry[] = earthingInput
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .map((locNo) => ({ locNo, removed: false }));
+    const workmenCount = Number.parseInt(workmenInput.trim(), 10);
+
     setSaving(true);
     try {
       const newPermit: ShiftPermit = {
@@ -289,6 +313,10 @@ export function ShiftPermitLogModal({
         crewNames: cleanCrew,
         supervisor: cleanSupervisor,
         notes: cleanNotes,
+        earthingSets: parsedEarthingSets,
+        workmenCount: Number.isFinite(workmenCount) && workmenCount > 0 ? workmenCount : undefined,
+        isolatorVerified,
+        earthSwitchVerified,
         status: 'Active',
         issuedAt: Date.now(),
         surrenderedAt: null,
@@ -307,12 +335,50 @@ export function ShiftPermitLogModal({
     }
   };
 
+  const handleToggleEarthingSet = async (permitId: string, idx: number) => {
+    const next = permits.map((item) => {
+      if (item.id !== permitId || !item.earthingSets) return item;
+      const updated = item.earthingSets.map((es, i) =>
+        i === idx ? { ...es, removed: !es.removed } : es
+      );
+      return { ...item, earthingSets: updated };
+    });
+    await persistPermits(next);
+  };
+
   const handleAdvanceStatus = async (permit: ShiftPermit) => {
     if (permit.status === 'Closed') return;
 
     const now = Date.now();
     const nextStatus: PermitStatus =
       permit.status === 'Active' ? 'Surrendered' : 'Closed';
+
+    // HARD SAFETY INTERLOCK: block surrender while any discharge/earthing set is still ON LINE
+    if (nextStatus === 'Surrendered') {
+      const pendingRods = (permit.earthingSets || []).filter((e) => !e.removed);
+      if (pendingRods.length > 0) {
+        Alert.alert(
+          '⚠ Earthing Set Still On Line',
+          `Cannot surrender ${permit.ptwNumber}.\n\nPlease verify removal and tick off:\n• ${pendingRods.map((r) => r.locNo).join('\n• ')}\n\nNever charge a line with discharge/earthing rods connected.`,
+          [{ text: 'OK' }]
+        );
+        return;
+      }
+      if (!permit.isolatorVerified || !permit.earthSwitchVerified) {
+        const proceed = await new Promise<boolean>((resolve) => {
+          Alert.alert(
+            'Safety Check Reminder',
+            `Isolator or Earth Switch check wasn't ticked when issuing ${permit.ptwNumber}. Confirm all line-side checks & workmen (${permit.workmenCount ?? '?'}) are clear before surrender?`,
+            [
+              { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
+              { text: 'Confirm Clear', onPress: () => resolve(true) },
+            ],
+            { cancelable: true, onDismiss: () => resolve(false) }
+          );
+        });
+        if (!proceed) return;
+      }
+    }
 
     const next = permits.map((item) => {
       if (item.id !== permit.id) return item;
@@ -354,6 +420,11 @@ export function ShiftPermitLogModal({
       `Work Type: ${permit.shutdownType}`,
       permit.notes ? `Location / Notes: ${permit.notes}` : '',
       permit.crewNames ? `Crew / Gang: ${permit.crewNames}` : '',
+      permit.workmenCount ? `Workmen Count: ${permit.workmenCount}` : '',
+      permit.earthingSets && permit.earthingSets.length > 0
+        ? `Earthing Sets: ${permit.earthingSets.map((e) => `${e.locNo} (${e.removed ? 'Removed' : 'ON LINE'})`).join(', ')}`
+        : '',
+      `Safety Checks: Isolator ${permit.isolatorVerified ? '✓' : '—'} | Earth Sw ${permit.earthSwitchVerified ? '✓' : '—'}`,
       permit.supervisor ? `Issued By / Supervisor: ${permit.supervisor}` : '',
       `Issued: ${formatDateTime(permit.issuedAt)}`,
       permit.surrenderedAt ? `Surrendered: ${formatDateTime(permit.surrenderedAt)}` : '',
@@ -761,6 +832,100 @@ export function ShiftPermitLogModal({
                     </View>
                   </View>
 
+                  {/* Earthing / Discharge Sets & Headcount (Safety Interlock) */}
+                  <View style={{ flexDirection: 'row', gap: 10 }}>
+                    <View style={{ flex: 2 }}>
+                      <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>
+                        Earthing / Discharge Rods (comma-sep)
+                      </Text>
+                      <TextInput
+                        value={earthingInput}
+                        onChangeText={setEarthingInput}
+                        placeholder="e.g. Loc 12, Loc 15"
+                        placeholderTextColor={colors.textMuted}
+                        style={[
+                          styles.input,
+                          {
+                            backgroundColor: colors.surface,
+                            borderColor: colors.border,
+                            color: colors.text,
+                          },
+                        ]}
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>
+                        Workmen
+                      </Text>
+                      <TextInput
+                        value={workmenInput}
+                        onChangeText={setWorkmenInput}
+                        keyboardType="number-pad"
+                        placeholder="e.g. 6"
+                        placeholderTextColor={colors.textMuted}
+                        style={[
+                          styles.input,
+                          {
+                            backgroundColor: colors.surface,
+                            borderColor: colors.border,
+                            color: colors.text,
+                          },
+                        ]}
+                      />
+                    </View>
+                  </View>
+
+                  <View style={{ flexDirection: 'row', gap: 8, marginTop: 8, marginBottom: 4 }}>
+                    <TouchableOpacity
+                      onPress={() => setIsolatorVerified((v) => !v)}
+                      style={{
+                        flex: 1,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 6,
+                        paddingHorizontal: 10,
+                        paddingVertical: 8,
+                        borderRadius: 10,
+                        borderWidth: 1,
+                        borderColor: isolatorVerified ? '#34C759' : colors.border,
+                        backgroundColor: isolatorVerified ? 'rgba(52,199,89,0.14)' : colors.surface,
+                      }}
+                    >
+                      <Ionicons
+                        name={isolatorVerified ? 'checkbox' : 'square-outline'}
+                        size={16}
+                        color={isolatorVerified ? '#34C759' : colors.textMuted}
+                      />
+                      <Text style={{ fontSize: 11.5, fontWeight: '700', color: colors.text }}>
+                        Isolator Open
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => setEarthSwitchVerified((v) => !v)}
+                      style={{
+                        flex: 1,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 6,
+                        paddingHorizontal: 10,
+                        paddingVertical: 8,
+                        borderRadius: 10,
+                        borderWidth: 1,
+                        borderColor: earthSwitchVerified ? '#34C759' : colors.border,
+                        backgroundColor: earthSwitchVerified ? 'rgba(52,199,89,0.14)' : colors.surface,
+                      }}
+                    >
+                      <Ionicons
+                        name={earthSwitchVerified ? 'checkbox' : 'square-outline'}
+                        size={16}
+                        color={earthSwitchVerified ? '#34C759' : colors.textMuted}
+                      />
+                      <Text style={{ fontSize: 11.5, fontWeight: '700', color: colors.text }}>
+                        Earth Sw Verified
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+
                   {/* Work Location / Notes */}
                   <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>
                     Work Location / Notes
@@ -1045,6 +1210,75 @@ export function ShiftPermitLogModal({
                               </Text>
                             </View>
                           ) : null}
+                        </View>
+                      )}
+
+                      {/* Earthing-Chain Interactive Verification */}
+                      {permit.earthingSets && permit.earthingSets.length > 0 && (
+                        <View
+                          style={{
+                            marginTop: 6,
+                            padding: 9,
+                            borderRadius: 10,
+                            borderWidth: 1,
+                            borderColor: permit.earthingSets.every((e) => e.removed)
+                              ? '#34C759'
+                              : '#FF3B30',
+                            backgroundColor: permit.earthingSets.every((e) => e.removed)
+                              ? 'rgba(52,199,89,0.10)'
+                              : 'rgba(255,59,48,0.10)',
+                            gap: 5,
+                          }}
+                        >
+                          <Text
+                            style={{
+                              fontSize: 11,
+                              fontWeight: '800',
+                              color: permit.earthingSets.every((e) => e.removed)
+                                ? '#34C759'
+                                : '#FF3B30',
+                            }}
+                          >
+                            EARTHING RODS (
+                            {permit.earthingSets.filter((e) => e.removed).length}/
+                            {permit.earthingSets.length} REMOVED)
+                            {permit.workmenCount ? ` · ${permit.workmenCount} Workmen` : ''}
+                          </Text>
+                          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                            {permit.earthingSets.map((es, idx) => (
+                              <TouchableOpacity
+                                key={`${permit.id}_es_${idx}`}
+                                disabled={permit.status === 'Closed'}
+                                onPress={() => handleToggleEarthingSet(permit.id, idx)}
+                                style={{
+                                  flexDirection: 'row',
+                                  alignItems: 'center',
+                                  gap: 4,
+                                  paddingHorizontal: 8,
+                                  paddingVertical: 4,
+                                  borderRadius: 8,
+                                  borderWidth: 1,
+                                  borderColor: es.removed ? '#34C759' : '#FF3B30',
+                                  backgroundColor: colors.surface,
+                                }}
+                              >
+                                <Ionicons
+                                  name={es.removed ? 'checkmark-circle' : 'alert-circle'}
+                                  size={13}
+                                  color={es.removed ? '#34C759' : '#FF3B30'}
+                                />
+                                <Text
+                                  style={{
+                                    fontSize: 11,
+                                    fontWeight: '700',
+                                    color: colors.text,
+                                  }}
+                                >
+                                  {es.locNo}
+                                </Text>
+                              </TouchableOpacity>
+                            ))}
+                          </View>
                         </View>
                       )}
 

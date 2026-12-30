@@ -5,6 +5,7 @@ import { Alert } from 'react-native';
 
 import { pickVoltageColor } from '@/src/constants/theme';
 import {
+  getExistingTowerCoords,
   getVoltageClassCounts,
   RestoreBackupCounts,
   restoreFullBackupJson,
@@ -31,6 +32,7 @@ import {
 } from '@/src/types/grid';
 import {
   computeBounds,
+  findProximityDuplicates,
   haversineMeters,
   isValidLatLng,
   polylineLengthKm,
@@ -1009,6 +1011,25 @@ async function importFileList(
         });
       }
 
+      // Proximity duplicate guard: warn when imported towers lie within 15 m of existing ones
+      if (!shouldReplaceId && parsed.towers.length > 0) {
+        try {
+          const existingCoords = await getExistingTowerCoords();
+          const dupCheck = findProximityDuplicates(parsed.towers, existingCoords, 15);
+          if (dupCheck.matches.length > 0) {
+            const sample = dupCheck.matches
+              .slice(0, 2)
+              .map((m) => `${parsed.towers[m.index]?.locNo || '#' + (m.index + 1)} ≈ ${m.withLabel} (${Math.round(m.distanceM)} m)`)
+              .join('; ');
+            parsed.warnings.push(
+              `${dupCheck.matches.length} tower(s) within 15 m of existing records (${sample}${dupCheck.matches.length > 2 ? ', …' : ''}).`
+            );
+          }
+        } catch {
+          // Non-fatal guard; continue saving imported line
+        }
+      }
+
       // Keep local backup copy strictly inside device storage
       await persistLocalBackup(effectiveFileName, backupPayload);
 
@@ -1183,7 +1204,7 @@ export async function pickAndRestoreBackupJson(
     const confirmed = await new Promise<boolean>((resolve) => {
       Alert.alert(
         'Backup Merge Preview',
-        `File: ${fileName}\n\n• New Lines: ${diff.newLines}\n• Existing Lines (update): ${diff.existingLines}\n• New Patrol Logs: ${diff.newPatrolLogs}\n• New Saved Places: ${diff.newPlaces}\n• New Earth Ω Readings: ${diff.newEarthReadings}\n\nMerge these records into your device?`,
+        `File: ${fileName}\n\n• New Lines: ${diff.newLines}\n• Existing Lines (update): ${diff.existingLines}\n• New Patrol Logs: ${diff.newPatrolLogs}\n• New Fault Events: ${diff.newFaultEvents}\n• New PTW Permits: ${diff.newPtwPermits}\n• New Saved Places: ${diff.newPlaces}\n• New Earth Ω Readings: ${diff.newEarthReadings}\n• Bay Contact Lines: ${diff.bayContactLines}\n• Settings Included: ${diff.hasAppSettings ? 'Yes' : 'No'}\n\nMerge these records into your device?`,
         [
           { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
           { text: 'Merge Now', onPress: () => resolve(true) },

@@ -329,3 +329,121 @@ export async function fetchFreeElevationM(coord: LatLng): Promise<number> {
   }
   return elev;
 }
+
+/**
+ * Configurable reference RoW corridor widths (meters, total width) by voltage class.
+ * Users can override per preference in Settings.
+ */
+export const DEFAULT_ROW_WIDTH_M: Record<string, number> = {
+  HVDC: 69,
+  '765kV': 67,
+  '400kV': 46,
+  '220kV': 35,
+  '132kV': 27,
+  OTHER: 20,
+};
+
+/**
+ * Build a closed polygon representing a uniform corridor buffer of `totalWidthM`
+ * centered on a polyline (fast equirectangular projection accurate for <1 km widths).
+ */
+export function buildCorridorPolygonCoords(
+  coords: LatLng[],
+  totalWidthM: number
+): LatLng[] {
+  if (coords.length < 2 || !Number.isFinite(totalWidthM) || totalWidthM <= 0) {
+    return [];
+  }
+  const halfM = totalWidthM / 2;
+  const metersPerDegLat = 111320;
+  const leftSide: LatLng[] = [];
+  const rightSide: LatLng[] = [];
+
+  for (let i = 0; i < coords.length; i++) {
+    const cur = coords[i];
+    const prev = coords[Math.max(0, i - 1)];
+    const next = coords[Math.min(coords.length - 1, i + 1)];
+    const cosLat = Math.max(0.2, Math.cos(toRad(cur.latitude)));
+    const metersPerDegLng = metersPerDegLat * cosLat;
+
+    const dx = (next.longitude - prev.longitude) * metersPerDegLng;
+    const dy = (next.latitude - prev.latitude) * metersPerDegLat;
+    const len = Math.hypot(dx, dy);
+    if (len < 0.001) continue;
+
+    // Perpendicular unit normal (left/right)
+    const nx = -dy / len;
+    const ny = dx / len;
+    const dLng = (nx * halfM) / metersPerDegLng;
+    const dLat = (ny * halfM) / metersPerDegLat;
+
+    leftSide.push({ latitude: cur.latitude + dLat, longitude: cur.longitude + dLng });
+    rightSide.push({ latitude: cur.latitude - dLat, longitude: cur.longitude - dLng });
+  }
+
+  if (leftSide.length < 2) return [];
+  return [...leftSide, ...rightSide.reverse(), leftSide[0]];
+}
+
+/**
+ * Compare End-A and End-B TWFL relay fault readings against total line length.
+ * Returns absolute mismatch in km (null if either reading is missing).
+ */
+export function computeTwoEndMismatchKm(
+  endAKm: number | null,
+  endBKm: number | null,
+  totalLengthKm: number
+): number | null {
+  if (
+    endAKm === null ||
+    endBKm === null ||
+    !Number.isFinite(endAKm) ||
+    !Number.isFinite(endBKm) ||
+    !Number.isFinite(totalLengthKm) ||
+    totalLengthKm <= 0
+  ) {
+    return null;
+  }
+  return Math.abs(endAKm + endBKm - totalLengthKm);
+}
+
+/**
+ * Detect incoming towers that lie within `thresholdM` meters of any existing coordinate.
+ * Returns indices of duplicates and human-readable warning strings.
+ */
+export function findProximityDuplicates(
+  incoming: Array<{ latitude: number; longitude: number; locNo?: string; name?: string }>,
+  existing: Array<{ latitude: number; longitude: number; locNo?: string; lineName?: string }>,
+  thresholdM = 15
+): { duplicateIndices: number[]; matches: Array<{ index: number; distanceM: number; withLabel: string }> } {
+  const duplicateIndices: number[] = [];
+  const matches: Array<{ index: number; distanceM: number; withLabel: string }> = [];
+  if (incoming.length === 0 || existing.length === 0) {
+    return { duplicateIndices, matches };
+  }
+
+  // Fast coarse degree bounding check (~15 m ≈ 0.00014 deg lat)
+  const latTol = (thresholdM / 111000) * 1.4;
+  for (let i = 0; i < incoming.length; i++) {
+    const a = incoming[i];
+    if (!isValidLatLng(a.latitude, a.longitude)) continue;
+    const lngTol = latTol / Math.max(0.2, Math.cos(toRad(a.latitude)));
+    for (let j = 0; j < existing.length; j++) {
+      const b = existing[j];
+      if (
+        Math.abs(a.latitude - b.latitude) > latTol ||
+        Math.abs(a.longitude - b.longitude) > lngTol
+      ) {
+        continue;
+      }
+      const d = haversineMeters(a, b);
+      if (d <= thresholdM) {
+        duplicateIndices.push(i);
+        const label = [b.lineName, b.locNo ? `Loc ${b.locNo}` : ''].filter(Boolean).join(' · ') || 'existing tower';
+        matches.push({ index: i, distanceM: d, withLabel: label });
+        break;
+      }
+    }
+  }
+  return { duplicateIndices, matches };
+}

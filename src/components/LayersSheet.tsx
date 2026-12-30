@@ -264,7 +264,34 @@ export function LayersSheet({
               {categoryChip('polylines', 'Line Path', 'git-commit')}
               {categoryChip('substations', 'Substations', 'business')}
               {categoryChip('crossings', 'Crossings', 'warning')}
+              {categoryChip('patrolHeatmap', 'Patrol Age', 'flame')}
+              {categoryChip('rowCorridor', 'RoW Band', 'resize')}
             </View>
+            {layerOptions.patrolHeatmap && (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 8, marginBottom: 4 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                  <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: '#34C759' }} />
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textSecondary }}>{'<30d OK'}</Text>
+                </View>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                  <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: '#FF9500' }} />
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textSecondary }}>30–90d</Text>
+                </View>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                  <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: '#FF3B30' }} />
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textSecondary }}>{'>90d / Unpatrolled'}</Text>
+                </View>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                  <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: '#FF2D55' }} />
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textSecondary }}>Issue</Text>
+                </View>
+              </View>
+            )}
+            {layerOptions.rowCorridor && (
+              <Text style={[styles.helperCaption, { color: colors.textSecondary, marginTop: 6 }]}>
+                Reference RoW bands: 765kV 67m · 400kV 46m · 220kV 35m · 132kV 27m (adjustable).
+              </Text>
+            )}
 
             {/* Bulk Show / Hide */}
             <View style={styles.bulkRow}>

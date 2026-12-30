@@ -1,12 +1,14 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
   Switch,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -30,9 +32,11 @@ import { WelcomeTourModal } from '@/src/components/WelcomeTourModal';
 import { AppLanguage } from '@/src/constants/i18n';
 import { ThemeMode } from '@/src/constants/theme';
 import { useGrid } from '@/src/context/GridContext';
+import { getUiStrings } from '@/src/constants/i18n';
 import { useSettings } from '@/src/context/SettingsContext';
 import { useTheme } from '@/src/context/ThemeContext';
-import { clearAllAppData, deleteSampleLines } from '@/src/db/database';
+import { simpleHashPin } from '@/src/components/AppPinLockModal';
+import { clearAllAppData, deleteSampleLines, getSetting, setSetting } from '@/src/db/database';
 import { MapLayerType } from '@/src/types/grid';
 import type { ExportFormat, LabelStyle } from '@/src/utils/exporters';
 import { pickAndRestoreBackupJson } from '@/src/utils/importer';
@@ -189,11 +193,21 @@ function IosNavRow({
 export default function SettingsScreen() {
   const { colors, mode, setMode } = useTheme();
   const { settings, updateSetting, resetSettings } = useSettings();
+  const t = getUiStrings(settings.language);
   const { lines, refreshLines } = useGrid();
 
   const [tourVisible, setTourVisible] = useState(false);
   const [helpVisible, setHelpVisible] = useState(false);
   const [aboutVisible, setAboutVisible] = useState(false);
+  const [pinModalVisible, setPinModalVisible] = useState(false);
+  const [pinInput, setPinInput] = useState('');
+  const [hasPin, setHasPin] = useState(false);
+
+  useEffect(() => {
+    getSetting('gridtrace_app_pin_v1')
+      .then((v) => setHasPin(Boolean(v && v.trim())))
+      .catch(() => {});
+  }, []);
   const [exportVisible, setExportVisible] = useState(false);
   const [restoring, setRestoring] = useState(false);
 
@@ -307,7 +321,8 @@ export default function SettingsScreen() {
       style={[styles.root, { backgroundColor: colors.bg }]}
     >
       <AppleLargeHeader
-        title="Settings"
+        title={t.settingsTitle}
+        subtitle={t.settingsSub}
         trailing={
           <GlassIconButton
             icon="information-circle-outline"
@@ -680,6 +695,39 @@ export default function SettingsScreen() {
             />
             <GlassSeparator insetLeft={56} />
             <IosNavRow
+              icon="lock-closed"
+              iconBg="#5856D6"
+              label="App PIN Lock"
+              valueText={hasPin ? 'Enabled' : 'Off'}
+              onPress={() => {
+                if (hasPin) {
+                  Alert.alert('App PIN Lock', 'Disable the 4-digit startup PIN lock?', [
+                    { text: 'Cancel', style: 'cancel' },
+                    {
+                      text: 'Change PIN',
+                      onPress: () => {
+                        setPinInput('');
+                        setPinModalVisible(true);
+                      },
+                    },
+                    {
+                      text: 'Turn Off',
+                      style: 'destructive',
+                      onPress: async () => {
+                        await setSetting('gridtrace_app_pin_v1', '');
+                        setHasPin(false);
+                        showGridToast('PIN lock disabled', 'success');
+                      },
+                    },
+                  ]);
+                } else {
+                  setPinInput('');
+                  setPinModalVisible(true);
+                }
+              }}
+            />
+            <GlassSeparator insetLeft={56} />
+            <IosNavRow
               icon="trash"
               iconBg="#FF3B30"
               label="Clear All App Data"
@@ -711,6 +759,68 @@ export default function SettingsScreen() {
         lines={lines}
         initialFormat={settings.defaultExportFormat}
       />
+
+      <Modal
+        visible={pinModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPinModalVisible(false)}
+      >
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', padding: 24 }}>
+          <View style={{ backgroundColor: colors.surface, borderRadius: 20, padding: 18, gap: 12, borderWidth: 1, borderColor: colors.border }}>
+            <Text style={{ fontSize: 17, fontWeight: '800', color: colors.text }}>
+              Set 4-Digit App PIN
+            </Text>
+            <Text style={{ fontSize: 12.5, color: colors.textMuted }}>
+              Protects line records, PTW permits & contacts locally on startup.
+            </Text>
+            <TextInput
+              value={pinInput}
+              onChangeText={(txt) => setPinInput(txt.replace(/[^0-9]/g, '').slice(0, 4))}
+              keyboardType="number-pad"
+              secureTextEntry
+              maxLength={4}
+              placeholder="Enter 4 digits"
+              placeholderTextColor={colors.textMuted}
+              style={{
+                height: 46,
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: colors.border,
+                backgroundColor: colors.bg,
+                color: colors.text,
+                fontSize: 20,
+                fontWeight: '800',
+                textAlign: 'center',
+                letterSpacing: 10,
+              }}
+            />
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <TouchableOpacity
+                onPress={() => setPinModalVisible(false)}
+                style={{ flex: 1, height: 42, borderRadius: 12, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' }}
+              >
+                <Text style={{ fontWeight: '700', color: colors.text }}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={async () => {
+                  if (pinInput.length !== 4) {
+                    Alert.alert('4 Digits Required', 'Enter exactly 4 numeric digits.');
+                    return;
+                  }
+                  await setSetting('gridtrace_app_pin_v1', simpleHashPin(pinInput));
+                  setHasPin(true);
+                  setPinModalVisible(false);
+                  showGridToast('4-digit PIN lock enabled', 'success');
+                }}
+                style={{ flex: 1, height: 42, borderRadius: 12, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' }}
+              >
+                <Text style={{ fontWeight: '800', color: '#FFFFFF' }}>Save PIN</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }

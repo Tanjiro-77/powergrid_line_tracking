@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -26,8 +26,10 @@ import { ExportModal } from '@/src/components/ExportModal';
 import { HelpGuideModal } from '@/src/components/HelpGuideModal';
 import { ImportReportModal } from '@/src/components/ImportReportModal';
 import { LineAnalyticsModal } from '@/src/components/LineAnalyticsModal';
+import { MergeLinesModal } from '@/src/components/MergeLinesModal';
 import { SurveyModal } from '@/src/components/SurveyModal';
 import { TowerManagerModal } from '@/src/components/TowerManagerModal';
+import { getUiStrings } from '@/src/constants/i18n';
 import { getReadableOnColor, PICKER_COLORS } from '@/src/constants/theme';
 import { useGrid } from '@/src/context/GridContext';
 import { useSettings } from '@/src/context/SettingsContext';
@@ -36,12 +38,19 @@ import {
   deleteLine,
   deleteLinesBulk,
   deleteSampleLines,
+  getPatrolCoverageByLine,
   getTowerById,
   setLinesVisibilityBulk,
   updateLineMetadata,
   updateLineVisibility,
 } from '@/src/db/database';
-import { CircuitType, Tower, TransmissionLine, VoltageClass } from '@/src/types/grid';
+import {
+  CircuitType,
+  LinePatrolCoverage,
+  Tower,
+  TransmissionLine,
+  VoltageClass,
+} from '@/src/types/grid';
 import {
   pickAndImportKmlFiles,
   pickFolderAndImportKmlFiles,
@@ -67,6 +76,7 @@ const CIRCUIT_OPTIONS: CircuitType[] = ['S/C', 'D/C', 'M/C', 'LILO', 'HVDC', 'UN
 export default function LinesScreen() {
   const { colors } = useTheme();
   const { settings } = useSettings();
+  const t = getUiStrings(settings.language);
   const {
     lines,
     refreshLines,
@@ -105,8 +115,16 @@ export default function LinesScreen() {
   const [exportLineIds, setExportLineIds] = useState<string[] | undefined>(undefined);
   const [exportVisible, setExportVisible] = useState(false);
   const [helpVisible, setHelpVisible] = useState(false);
+  const [mergeVisible, setMergeVisible] = useState(false);
   const [analyticsLineId, setAnalyticsLineId] = useState<string | null>(null);
   const analyticsLine = lines.find((l) => l.id === analyticsLineId) || null;
+  const [coverageMap, setCoverageMap] = useState<Record<string, LinePatrolCoverage>>({});
+
+  useEffect(() => {
+    getPatrolCoverageByLine()
+      .then(setCoverageMap)
+      .catch(() => setCoverageMap({}));
+  }, [lines]);
 
   const managerLine = lines.find((l) => l.id === managerLineId) || null;
   const totalTowers = useMemo(() => lines.reduce((s, l) => s + l.towerCount, 0), [lines]);
@@ -307,7 +325,7 @@ export default function LinesScreen() {
       style={[styles.root, { backgroundColor: colors.bg }]}
     >
       <AppleLargeHeader
-        title="Lines"
+        title={t.linesTitle}
         subtitle={`${lines.length} ${lines.length === 1 ? 'line' : 'lines'} · ${totalTowers} twrs · ${totalKm.toFixed(1)} km`}
         leading={<BrandLogo size={36} />}
         trailing={
@@ -325,6 +343,13 @@ export default function LinesScreen() {
               onPress={() => setHelpVisible(true)}
               accessibilityLabel="Button Guide"
             />
+            {lines.length >= 2 && !selectMode && (
+              <GlassIconButton
+                icon="git-merge-outline"
+                onPress={() => setMergeVisible(true)}
+                accessibilityLabel="Merge Two Lines"
+              />
+            )}
             {lines.length > 0 && (
               <GlassIconButton
                 icon={selectMode ? 'close' : 'checkmark-done-outline'}
@@ -774,6 +799,37 @@ export default function LinesScreen() {
                           </Text>
                         </View>
                       )}
+                      {coverageMap[item.id] && (
+                        <View
+                          style={[
+                            styles.sampleTag,
+                            {
+                              backgroundColor:
+                                coverageMap[item.id].pct >= 80
+                                  ? 'rgba(52,199,89,0.16)'
+                                  : coverageMap[item.id].pct > 0
+                                    ? colors.warningSoft
+                                    : colors.surfaceAlt,
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.sampleTagText,
+                              {
+                                color:
+                                  coverageMap[item.id].pct >= 80
+                                    ? '#34C759'
+                                    : coverageMap[item.id].pct > 0
+                                      ? colors.warning
+                                      : colors.textMuted,
+                              },
+                            ]}
+                          >
+                            PATROL {coverageMap[item.id].pct}%
+                          </Text>
+                        </View>
+                      )}
                     </View>
                     <Text style={[styles.lineTitle, { color: colors.text }]} numberOfLines={2}>
                       {item.name}
@@ -1162,6 +1218,13 @@ export default function LinesScreen() {
           </View>
         </View>
       </Modal>
+
+      <MergeLinesModal
+        visible={mergeVisible}
+        onClose={() => setMergeVisible(false)}
+        lines={lines}
+        onMerged={refreshLines}
+      />
 
       <TowerManagerModal
         visible={Boolean(managerLine)}

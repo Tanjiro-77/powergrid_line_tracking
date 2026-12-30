@@ -24,12 +24,20 @@ import {
   IosIconTile,
 } from '@/src/components/AppleGlass';
 import { BrandLogo } from '@/src/components/BrandLogo';
+import { CrossingRegisterModal } from '@/src/components/CrossingRegisterModal';
+import { EarthTrendChart } from '@/src/components/EarthTrendChart';
+import { EmergencyDialBar } from '@/src/components/EmergencyDialBar';
 import { ExportModal } from '@/src/components/ExportModal';
+import { FaultEventsModal } from '@/src/components/FaultEventsModal';
 import { showGridToast } from '@/src/components/GridToast';
 import { HelpGuideModal } from '@/src/components/HelpGuideModal';
 import { OfflineTilesModal } from '@/src/components/OfflineTilesModal';
 import { PowergridFieldHubModal } from '@/src/components/PowergridFieldHub';
+import { ShiftHandoverModal } from '@/src/components/ShiftHandoverModal';
 import { ShiftPermitLogModal } from '@/src/components/ShiftPermitLogModal';
+import { SpareKitModal } from '@/src/components/SpareKitModal';
+import { SwitchyardBayModal } from '@/src/components/SwitchyardBayModal';
+import { ThermalAndSeasonalModal } from '@/src/components/ThermalAndSeasonalModal';
 import {
   EarthResistanceCard,
   SagCalculatorCard,
@@ -38,6 +46,7 @@ import {
 import { TowerProfileModal } from '@/src/components/TowerProfileModal';
 import { TrackRecorderModal } from '@/src/components/TrackRecorderModal';
 import { WelcomeTourModal } from '@/src/components/WelcomeTourModal';
+import { getUiStrings } from '@/src/constants/i18n';
 import { useGrid } from '@/src/context/GridContext';
 import { useSettings } from '@/src/context/SettingsContext';
 import { useTheme } from '@/src/context/ThemeContext';
@@ -66,6 +75,7 @@ import {
 import { estimateFaultLocation } from '@/src/utils/geo';
 import { exportPrintableHtmlReport } from '@/src/utils/htmlReport';
 import { pickAndRestoreBackupJson } from '@/src/utils/importer';
+import { exportDeltaSyncFile, pickAndMergeDeltaSync } from '@/src/utils/deltaSync';
 import { buildGoogleMapsLink } from '@/src/utils/navigation';
 
 type ToolsTab = 'dispatch' | 'ptw' | 'calc' | 'export';
@@ -104,6 +114,7 @@ export default function ToolsScreen() {
   const { colors } = useTheme();
   const { lines, refreshLines, requestMapJump } = useGrid();
   const { settings } = useSettings();
+  const t = getUiStrings(settings.language);
 
   const [tab, setTab] = useState<ToolsTab>('dispatch');
   const [exportModalVisible, setExportModalVisible] = useState(false);
@@ -116,6 +127,12 @@ export default function ToolsScreen() {
   const [bayContactsVisible, setBayContactsVisible] = useState(false);
   const [trackVisible, setTrackVisible] = useState(false);
   const [offlineTilesVisible, setOfflineTilesVisible] = useState(false);
+  const [faultEventsVisible, setFaultEventsVisible] = useState(false);
+  const [handoverVisible, setHandoverVisible] = useState(false);
+  const [thermalVisible, setThermalVisible] = useState(false);
+  const [crossingVisible, setCrossingVisible] = useState(false);
+  const [spareKitVisible, setSpareKitVisible] = useState(false);
+  const [bayCardsVisible, setBayCardsVisible] = useState(false);
   const [profileLineId, setProfileLineId] = useState<string | null>(null);
   const profileLine = lines.find((l) => l.id === profileLineId) || null;
 
@@ -126,6 +143,10 @@ export default function ToolsScreen() {
   const [faultType, setFaultType] = useState(FAULT_TYPES[0]);
   const [phase, setPhase] = useState(PHASES[0]);
   const [weather, setWeather] = useState(WEATHERS[0]);
+  const [relayZone, setRelayZone] = useState('Zone-1');
+  const [arStatus, setArStatus] = useState('A/R Lockout');
+  const [carrierStatus, setCarrierStatus] = useState('OK');
+  const [drTime, setDrTime] = useState('');
   const [crewName, setCrewName] = useState('');
   const [tripRemark, setTripRemark] = useState('');
 
@@ -234,8 +255,10 @@ export default function ToolsScreen() {
     const msg = [
       `*POWERGRID LINE TRIPPING / PATROL DISPATCH*`,
       `Line: ${line ? `${line.voltageLabel} ${line.name}` : 'Select Line'}`,
-      `Time: ${new Date().toLocaleString()}`,
-      `Fault: ${faultType} | Phase: ${phase}`,
+      `Time: ${new Date().toLocaleString('en-IN')}`,
+      `Fault: ${faultType} | Phase: ${phase} | ${relayZone}`,
+      `A/R: ${arStatus} | Carrier/DEF: ${carrierStatus}`,
+      drTime.trim() ? `DR Time: ${drTime.trim()}` : '',
       `Weather: ${weather}`,
       spanBlock,
       crewName.trim() ? `Patrol Team: ${crewName.trim()}` : '',
@@ -321,8 +344,8 @@ export default function ToolsScreen() {
       style={[styles.root, { backgroundColor: colors.bg }]}
     >
       <AppleLargeHeader
-        title="Tools"
-        subtitle="Offline POWERGRID toolkit"
+        title={t.toolsTitle}
+        subtitle={t.toolsSub}
         leading={<BrandLogo size={36} />}
         trailing={
           <>
@@ -376,6 +399,11 @@ export default function ToolsScreen() {
         )}
 
         {tab === 'dispatch' && (
+          <>
+          <EmergencyDialBar
+            lineId={selectedLineId}
+            onOpenContacts={() => setBayContactsVisible(true)}
+          />
           <View
             style={[
               styles.card,
@@ -391,10 +419,79 @@ export default function ToolsScreen() {
                   Trip Alert Message
                 </Text>
                 <Text style={[styles.cardSub, { color: colors.textMuted, marginBottom: 0 }]}>
-                  Ready fault message with nearest tower map links
+                  Standard Control Room / RLDC dispatch format
                 </Text>
               </View>
             </View>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
+              {['Zone-1', 'Zone-2', 'Zone-3', 'SOTF', 'DEF'].map((z) => (
+                <TouchableOpacity
+                  key={z}
+                  onPress={() => setRelayZone(z)}
+                  style={{
+                    paddingHorizontal: 9,
+                    paddingVertical: 5,
+                    borderRadius: 9,
+                    backgroundColor: relayZone === z ? colors.primary : colors.surfaceAlt,
+                  }}
+                >
+                  <Text style={{ fontSize: 11.5, fontWeight: '700', color: relayZone === z ? '#FFF' : colors.textSecondary }}>
+                    {z}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+              {['A/R Successful', 'A/R Lockout', 'No A/R'].map((ar) => (
+                <TouchableOpacity
+                  key={ar}
+                  onPress={() => setArStatus(ar)}
+                  style={{
+                    paddingHorizontal: 9,
+                    paddingVertical: 5,
+                    borderRadius: 9,
+                    backgroundColor: arStatus === ar ? '#FF3B30' : colors.surfaceAlt,
+                  }}
+                >
+                  <Text style={{ fontSize: 11.5, fontWeight: '700', color: arStatus === ar ? '#FFF' : colors.textSecondary }}>
+                    {ar}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+              {['OK', 'Fail', 'N/A'].map((c) => (
+                <TouchableOpacity
+                  key={`car_${c}`}
+                  onPress={() => setCarrierStatus(c)}
+                  style={{
+                    paddingHorizontal: 9,
+                    paddingVertical: 5,
+                    borderRadius: 9,
+                    backgroundColor: carrierStatus === c ? '#5856D6' : colors.surfaceAlt,
+                  }}
+                >
+                  <Text style={{ fontSize: 11.5, fontWeight: '700', color: carrierStatus === c ? '#FFF' : colors.textSecondary }}>
+                    Car: {c}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <TextInput
+              value={drTime}
+              onChangeText={setDrTime}
+              placeholder="DR / Relay timestamp (e.g. 14:22:08.410 IST)"
+              placeholderTextColor={colors.textMuted}
+              style={{
+                marginTop: 8,
+                height: 38,
+                borderRadius: 10,
+                borderWidth: 1,
+                borderColor: colors.border,
+                backgroundColor: colors.bg,
+                color: colors.text,
+                paddingHorizontal: 10,
+                fontSize: 12.5,
+              }}
+            />
 
             {/* 1. Line */}
             <View style={[styles.stepSection, { borderTopColor: colors.border }]}>
@@ -623,6 +720,7 @@ export default function ToolsScreen() {
               <Text style={styles.ctaText}>Send WhatsApp & Save Log</Text>
             </TouchableOpacity>
           </View>
+          </>
         )}
 
         {tab === 'ptw' && (
@@ -643,10 +741,45 @@ export default function ToolsScreen() {
               {[
                 {
                   title: 'Permit Log (PTW)',
-                  sub: 'Track Active & Closed shutdown permits',
+                  sub: 'Earthing-chain safety interlock & permits',
                   icon: 'document-text' as const,
                   bg: '#34C759',
                   onPress: () => setPermitLogVisible(true),
+                },
+                {
+                  title: 'Shift Handover Diary',
+                  sub: 'Formal Hindi / English WhatsApp register',
+                  icon: 'newspaper' as const,
+                  bg: '#5856D6',
+                  onPress: () => setHandoverVisible(true),
+                },
+                {
+                  title: 'IR Thermal & Seasonal',
+                  sub: 'Hotspot ΔT log, Pre-Monsoon & Fog checks',
+                  icon: 'thermometer' as const,
+                  bg: '#FF9500',
+                  onPress: () => setThermalVisible(true),
+                },
+                {
+                  title: 'Critical Crossing Register',
+                  sub: 'Rail, NH/SH, River, EHV & Forest spans',
+                  icon: 'warning' as const,
+                  bg: '#D97706',
+                  onPress: () => setCrossingVisible(true),
+                },
+                {
+                  title: 'Restoration Kit & Spares',
+                  sub: 'Voltage-wise T&P kit & store stock count',
+                  icon: 'briefcase' as const,
+                  bg: '#32ADE6',
+                  onPress: () => setSpareKitVisible(true),
+                },
+                {
+                  title: 'Switchyard Bay Cards',
+                  sub: 'CB, CT, CVT, LA, WT, Isolator & Reactor log',
+                  icon: 'hardware-chip' as const,
+                  bg: '#0E7490',
+                  onPress: () => setBayCardsVisible(true),
                 },
                 {
                   title: 'Field Codes Hub',
@@ -921,8 +1054,35 @@ export default function ToolsScreen() {
               </View>
               <Ionicons name="chevron-forward" size={17} color={colors.textMuted} style={{ opacity: 0.7 }} />
             </TouchableOpacity>
+            <TouchableOpacity
+              activeOpacity={0.82}
+              onPress={() => setFaultEventsVisible(true)}
+              style={[
+                styles.card,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.isDark ? colors.glassRim : colors.glassOuter,
+                  borderTopColor: colors.isDark ? colors.glassRimTop : colors.glassRim,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 12,
+                },
+              ]}
+            >
+              <IosIconTile icon="flash" bg="#FF3B30" size={38} iconSize={20} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={[styles.cardTitle, { color: colors.text }]} numberOfLines={1}>
+                  Fault History & Hotspots
+                </Text>
+                <Text style={[styles.cardSub, { color: colors.textMuted, marginBottom: 0 }]} numberOfLines={1}>
+                  Two-end A/B mismatch check & repeat-trip spans
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={17} color={colors.textMuted} style={{ opacity: 0.7 }} />
+            </TouchableOpacity>
             <SagCalculatorCard />
             <TwflZoneConverterCard />
+            <EarthTrendChart readings={earthReadings} />
             <EarthResistanceCard
               readings={earthReadings}
               defaultLineName={lines[0]?.name || ''}
@@ -1293,6 +1453,69 @@ export default function ToolsScreen() {
             <View
               style={[
                 styles.card,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+            >
+              <Text style={[styles.cardTitle, { color: colors.text }]}>
+                Team Delta Sync (WhatsApp / Offline)
+              </Text>
+              <Text style={[styles.cardSub, { color: colors.textMuted }]}>
+                Share only new patrol logs, faults, earth Ω readings & permits — merge with duplicate protection.
+              </Text>
+              <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
+                {([7, 30, 0] as const).map((days) => (
+                  <TouchableOpacity
+                    key={days}
+                    onPress={async () => {
+                      try {
+                        const n = await exportDeltaSyncFile(days);
+                        if (n === 0) {
+                          Alert.alert('Nothing New', 'No field records found in this time range.');
+                        } else {
+                          showGridToast(`Exported ${n} delta record(s)`, 'success');
+                        }
+                      } catch (err: any) {
+                        Alert.alert('Sync Export Failed', err?.message || 'Unable to export delta.');
+                      }
+                    }}
+                    style={[
+                      styles.ctaBtn,
+                      { flex: 1, backgroundColor: colors.surfaceAlt, height: 38 },
+                    ]}
+                  >
+                    <Text style={{ fontSize: 12.5, fontWeight: '800', color: colors.text }}>
+                      {days === 0 ? 'Send All' : `Last ${days}d`}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              <TouchableOpacity
+                onPress={async () => {
+                  try {
+                    const res = await pickAndMergeDeltaSync();
+                    if (!res) return;
+                    await refreshLines();
+                    await loadEarth();
+                    showGridToast(
+                      `Merged ${res.addedPatrol} patrol, ${res.addedFaults} fault, ${res.addedEarth} earth (${res.skippedDuplicates} skipped)`,
+                      'success'
+                    );
+                  } catch (err: any) {
+                    Alert.alert('Delta Import Failed', err?.message || 'Invalid delta file.');
+                  }
+                }}
+                style={[styles.ctaBtn, { backgroundColor: '#34C759', height: 42 }]}
+              >
+                <Ionicons name="sync-outline" size={17} color="#FFFFFF" />
+                <Text style={[styles.ctaText, { fontSize: 13.5, color: '#FFFFFF' }]}>
+                  Import Team Delta (.gridtrace.json)
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            <View
+              style={[
+                styles.card,
                 { backgroundColor: colors.surface, borderColor: colors.primary },
               ]}
             >
@@ -1457,6 +1680,56 @@ export default function ToolsScreen() {
       <WelcomeTourModal
         visible={tourVisible}
         onClose={() => setTourVisible(false)}
+      />
+
+      <ShiftHandoverModal
+        visible={handoverVisible}
+        onClose={() => setHandoverVisible(false)}
+      />
+
+      <ThermalAndSeasonalModal
+        visible={thermalVisible}
+        onClose={() => setThermalVisible(false)}
+        lines={lines}
+      />
+
+      <CrossingRegisterModal
+        visible={crossingVisible}
+        onClose={() => setCrossingVisible(false)}
+        onLocateTower={(tw) => {
+          requestMapJump({
+            type: 'tower',
+            towerId: tw.id,
+            lineId: tw.lineId,
+            latitude: tw.latitude,
+            longitude: tw.longitude,
+            zoom: 17,
+          });
+        }}
+      />
+
+      <SpareKitModal
+        visible={spareKitVisible}
+        onClose={() => setSpareKitVisible(false)}
+      />
+
+      <SwitchyardBayModal
+        visible={bayCardsVisible}
+        onClose={() => setBayCardsVisible(false)}
+      />
+
+      <FaultEventsModal
+        visible={faultEventsVisible}
+        onClose={() => setFaultEventsVisible(false)}
+        lines={lines}
+        onLocateCoord={(lat, lng) => {
+          requestMapJump({
+            type: 'coord',
+            latitude: lat,
+            longitude: lng,
+            zoom: 16.5,
+          });
+        }}
       />
 
       <HelpGuideModal
