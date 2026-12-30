@@ -14,6 +14,8 @@ import * as Location from 'expo-location';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { BrandLogo } from '@/src/components/BrandLogo';
+import { useSettings } from '@/src/context/SettingsContext';
 import { useTheme } from '@/src/context/ThemeContext';
 import {
   addSurveyTowerToLine,
@@ -51,6 +53,18 @@ const CATEGORIES: {
   { key: 'substation', label: 'Substation Sq', icon: 'business', tint: '#0F172A' },
   { key: 'crossing', label: 'Crossing Sign', icon: 'warning', tint: '#D97706' },
 ];
+const SIMPLE_CATEGORIES: {
+  key: FeatureCategory;
+  label: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  tint: string;
+}[] = [
+  { key: 'tower', label: 'Tower', icon: 'radio-button-on', tint: '#0284C7' },
+  { key: 'angle_point', label: 'Angle', icon: 'git-commit', tint: '#7C3AED' },
+  { key: 'substation', label: 'Substation', icon: 'business', tint: '#0F172A' },
+  { key: 'crossing', label: 'Crossing', icon: 'warning', tint: '#D97706' },
+];
+const QUICK_TOWER_TYPES = ['DA', 'DB', 'DC', 'DD'] as const;
 const TOWER_TYPES = ['DA', 'DB', 'DC', 'DD', 'DE', 'DDA', 'DDB', 'DDC', 'PA', 'PB', 'Gantry'];
 const EXTENSIONS = ['+0 m', '+3 m', '+6 m', '+9 m', '+12 m', '+15 m', '+18 m', '+25 m'];
 const FOUNDATIONS = ['Normal Dry', 'Wet', 'PS', 'FS', 'BC', 'Rocky', 'Pile', 'DFR'];
@@ -96,7 +110,11 @@ export function SurveyModal({
   onSaved,
 }: SurveyModalProps) {
   const { colors } = useTheme();
+  const { settings } = useSettings();
   const isEditing = Boolean(editingTower);
+
+  const [simpleMode, setSimpleMode] = useState<boolean>(settings.simpleAddTower);
+  const [showManualCoords, setShowManualCoords] = useState(false);
 
   const [creatingNewLine, setCreatingNewLine] = useState(false);
   const [newLineName, setNewLineName] = useState('');
@@ -129,6 +147,12 @@ export function SurveyModal({
   const [saving, setSaving] = useState(false);
   const [gpsLoading, setGpsLoading] = useState(false);
   const [rlLoading, setRlLoading] = useState(false);
+
+  useEffect(() => {
+    if (!visible) return;
+    setSimpleMode(settings.simpleAddTower);
+    setShowManualCoords(false);
+  }, [visible, settings.simpleAddTower]);
 
   useEffect(() => {
     if (!visible || isEditing || creatingNewLine || !activeLineId) {
@@ -218,16 +242,31 @@ export function SurveyModal({
     : undefined;
   const activeLine = lines.find((l) => l.id === activeLineId);
   const afterTower = existingLineTowers.find((t) => t.id === afterTowerId);
+  const parsedLat = Number.parseFloat(latText);
+  const parsedLng = Number.parseFloat(lngText);
+  const hasValidCoords =
+    Number.isFinite(parsedLat) &&
+    Number.isFinite(parsedLng) &&
+    parsedLat >= -90 &&
+    parsedLat <= 90 &&
+    parsedLng >= -180 &&
+    parsedLng <= 180;
 
-  const saveLabel = isEditing
-    ? `Save Changes (${locNo.trim() || editingTower?.locNo || 'Tower'})`
-    : creatingNewLine
-      ? 'Create Line & Save Tower'
-      : insertPosition === 'start'
-        ? 'Insert Tower at Start'
-        : insertPosition === 'after' && afterTower
-          ? `Insert After ${afterTower.locNo || afterTower.name}`
-          : 'Add Tower to Line';
+  const saveLabel = simpleMode
+    ? isEditing
+      ? `Save Tower (${locNo.trim() || editingTower?.locNo || 'Edit'})`
+      : creatingNewLine
+        ? 'Create Line & Save Tower'
+        : 'Save Tower'
+    : isEditing
+      ? `Save Changes (${locNo.trim() || editingTower?.locNo || 'Tower'})`
+      : creatingNewLine
+        ? 'Create Line & Save Tower'
+        : insertPosition === 'start'
+          ? 'Insert Tower at Start'
+          : insertPosition === 'after' && afterTower
+            ? `Insert After ${afterTower.locNo || afterTower.name}`
+            : 'Add Tower to Line';
 
   const saveSubLabel = isEditing
     ? 'Updates marker & recalculates adjacent spans'
@@ -432,18 +471,7 @@ export function SurveyModal({
         >
           <View style={[styles.handle, { backgroundColor: colors.border }]} />
           <View style={[styles.header, { borderBottomColor: colors.border }]}>
-            <View
-              style={[
-                styles.iconBox,
-                { backgroundColor: isEditing ? colors.infoSoft : colors.successSoft },
-              ]}
-            >
-              <Ionicons
-                name={isEditing ? 'create' : 'add-circle'}
-                size={22}
-                color={isEditing ? colors.primary : colors.success}
-              />
-            </View>
+            <BrandLogo size={34} />
             <View style={{ flex: 1 }}>
               <View style={styles.titleRow}>
                 <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
@@ -474,11 +502,512 @@ export function SurveyModal({
             </TouchableOpacity>
           </View>
 
+          <View
+            style={[
+              styles.segmentedWrap,
+              {
+                backgroundColor: colors.bg,
+                borderBottomColor: colors.border,
+              },
+            ]}
+          >
+            <View
+              style={[
+                styles.segmentedTrack,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+            >
+              <TouchableOpacity
+                onPress={() => setSimpleMode(true)}
+                activeOpacity={0.85}
+                style={[
+                  styles.segmentedPill,
+                  simpleMode && { backgroundColor: '#059669' },
+                ]}
+              >
+                <Ionicons
+                  name="flash"
+                  size={13.5}
+                  color={simpleMode ? '#FFFFFF' : colors.textMuted}
+                />
+                <Text
+                  style={[
+                    styles.segmentedText,
+                    { color: simpleMode ? '#FFFFFF' : colors.textMuted },
+                  ]}
+                  numberOfLines={1}
+                >
+                  Simple (Fast)
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={() => setSimpleMode(false)}
+                activeOpacity={0.85}
+                style={[
+                  styles.segmentedPill,
+                  !simpleMode && { backgroundColor: colors.primary },
+                ]}
+              >
+                <Ionicons
+                  name="options"
+                  size={13.5}
+                  color={!simpleMode ? colors.primaryText : colors.textMuted}
+                />
+                <Text
+                  style={[
+                    styles.segmentedText,
+                    { color: !simpleMode ? colors.primaryText : colors.textMuted },
+                  ]}
+                  numberOfLines={1}
+                >
+                  All Specs (Pro)
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
           <ScrollView
             showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.body}
             keyboardShouldPersistTaps="handled"
           >
+            {simpleMode ? (
+              <>
+                {/* Step 1 — Line */}
+                <View
+                  style={[
+                    styles.simpleCard,
+                    { backgroundColor: colors.bg, borderColor: colors.border },
+                  ]}
+                >
+                  <View style={styles.simpleStepHeader}>
+                    <View style={[styles.stepBadge, { backgroundColor: `${colors.primary}20` }]}>
+                      <Text style={[styles.stepBadgeText, { color: colors.primary }]}>1</Text>
+                    </View>
+                    <Text style={[styles.simpleStepTitle, { color: colors.text }]}>Line</Text>
+                    {!isEditing && lines.length > 0 && creatingNewLine && (
+                      <TouchableOpacity
+                        onPress={() => setCreatingNewLine(false)}
+                        style={[styles.inlineBackPill, { backgroundColor: colors.surface, borderColor: colors.border }]}
+                      >
+                        <Text style={[styles.inlineBackText, { color: colors.primary }]}>
+                          Pick Existing
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+
+                  {isEditing ? (
+                    <View
+                      style={[
+                        styles.lockedLineRow,
+                        { backgroundColor: colors.surface, borderColor: colors.border },
+                      ]}
+                    >
+                      <View
+                        style={[
+                          styles.lineDot,
+                          { backgroundColor: editingLine?.color || colors.primary },
+                        ]}
+                      />
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.lockedLineName, { color: colors.text }]} numberOfLines={1}>
+                          {editingLine ? editingLine.name : 'Assigned Line'}
+                        </Text>
+                        <Text style={[styles.lockedLineMeta, { color: colors.textMuted }]}>
+                          {editingLine
+                            ? `${editingLine.voltageLabel} · ${editingLine.towerCount} towers`
+                            : 'Editing existing tower'}
+                        </Text>
+                      </View>
+                      <Ionicons name="lock-closed-outline" size={15} color={colors.textMuted} />
+                    </View>
+                  ) : creatingNewLine ? (
+                    <View style={styles.nestedGroup}>
+                      <TextInput
+                        value={newLineName}
+                        onChangeText={setNewLineName}
+                        placeholder="Line name (e.g. Meerut - Khatauli)"
+                        placeholderTextColor={colors.textMuted}
+                        style={[
+                          styles.simpleInput,
+                          {
+                            backgroundColor: colors.surface,
+                            borderColor: colors.border,
+                            color: colors.text,
+                          },
+                        ]}
+                      />
+                      <View style={[styles.chipWrap, { marginTop: 9 }]}>
+                        {VOLTAGES.map((v, i) => (
+                          <TouchableOpacity
+                            key={v.label}
+                            onPress={() => setVoltageIdx(i)}
+                            style={[
+                              styles.chip,
+                              {
+                                backgroundColor: voltageIdx === i ? colors.primary : colors.surface,
+                                borderColor: voltageIdx === i ? colors.primary : colors.border,
+                              },
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.chipText,
+                                { color: voltageIdx === i ? colors.primaryText : colors.text },
+                              ]}
+                            >
+                              {v.label}
+                            </Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                      <View style={[styles.chipWrap, { marginTop: 7 }]}>
+                        {CIRCUITS.map((c) => (
+                          <TouchableOpacity
+                            key={c}
+                            onPress={() => setCircuit(c)}
+                            style={[
+                              styles.chip,
+                              {
+                                backgroundColor: circuit === c ? '#059669' : colors.surface,
+                                borderColor: circuit === c ? '#059669' : colors.border,
+                              },
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.chipText,
+                                { color: circuit === c ? '#FFFFFF' : colors.text },
+                              ]}
+                            >
+                              {c}
+                            </Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                    </View>
+                  ) : (
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={styles.simpleLineScroll}
+                    >
+                      {lines.map((l) => {
+                        const active = l.id === activeLineId;
+                        return (
+                          <TouchableOpacity
+                            key={l.id}
+                            onPress={() => {
+                              onSelectActiveLine(l.id);
+                              setLocNo(`${l.towerCount + 1}/0`);
+                            }}
+                            activeOpacity={0.85}
+                            style={[
+                              styles.simpleLineChip,
+                              {
+                                backgroundColor: active ? `${l.color}20` : colors.surface,
+                                borderColor: active ? l.color : colors.border,
+                              },
+                            ]}
+                          >
+                            <View style={[styles.smallDot, { backgroundColor: l.color }]} />
+                            <Text
+                              style={[
+                                styles.simpleLineChipText,
+                                { color: active ? l.color : colors.text },
+                              ]}
+                              numberOfLines={1}
+                            >
+                              {l.name}
+                            </Text>
+                            <Text
+                              style={[
+                                styles.simpleLineVolt,
+                                { color: active ? l.color : colors.textMuted },
+                              ]}
+                            >
+                              {l.voltageLabel}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                      <TouchableOpacity
+                        onPress={() => setCreatingNewLine(true)}
+                        activeOpacity={0.85}
+                        style={[
+                          styles.newLinePill,
+                          {
+                            backgroundColor: colors.infoSoft,
+                            borderColor: colors.primary,
+                          },
+                        ]}
+                      >
+                        <Ionicons name="add-circle" size={16} color={colors.primary} />
+                        <Text style={[styles.newLinePillText, { color: colors.primary }]}>
+                          + New Line
+                        </Text>
+                      </TouchableOpacity>
+                    </ScrollView>
+                  )}
+                </View>
+
+                {/* Step 2 — Tower No. & Sign */}
+                <View
+                  style={[
+                    styles.simpleCard,
+                    { backgroundColor: colors.bg, borderColor: colors.border },
+                  ]}
+                >
+                  <View style={styles.simpleStepHeader}>
+                    <View style={[styles.stepBadge, { backgroundColor: '#7C3AED22' }]}>
+                      <Text style={[styles.stepBadgeText, { color: '#7C3AED' }]}>2</Text>
+                    </View>
+                    <Text style={[styles.simpleStepTitle, { color: colors.text }]}>
+                      Tower No. & Sign
+                    </Text>
+                  </View>
+
+                  <TextInput
+                    value={locNo}
+                    onChangeText={setLocNo}
+                    placeholder="Loc No. (e.g. 42/0)"
+                    placeholderTextColor={colors.textMuted}
+                    style={[
+                      styles.bigLocInput,
+                      {
+                        backgroundColor: colors.surface,
+                        borderColor: locNo.trim() ? colors.border : colors.warning,
+                        color: colors.text,
+                      },
+                    ]}
+                  />
+
+                  <View style={styles.symbolGrid}>
+                    {SIMPLE_CATEGORIES.map((c) => {
+                      const active = category === c.key;
+                      return (
+                        <TouchableOpacity
+                          key={c.key}
+                          onPress={() => setCategory(c.key)}
+                          activeOpacity={0.85}
+                          style={[
+                            styles.symbolTile,
+                            {
+                              backgroundColor: active ? c.tint : colors.surface,
+                              borderColor: active ? '#FDE047' : colors.border,
+                            },
+                          ]}
+                        >
+                          <Ionicons
+                            name={c.icon}
+                            size={20}
+                            color={active ? '#FFFFFF' : c.tint}
+                          />
+                          <Text
+                            style={[
+                              styles.symbolTileLabel,
+                              { color: active ? '#FFFFFF' : colors.text },
+                            ]}
+                            numberOfLines={1}
+                          >
+                            {c.label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </View>
+
+                {/* Step 3 — Location */}
+                <View
+                  style={[
+                    styles.simpleCard,
+                    { backgroundColor: colors.bg, borderColor: colors.border },
+                  ]}
+                >
+                  <View style={styles.simpleStepHeader}>
+                    <View style={[styles.stepBadge, { backgroundColor: '#05966922' }]}>
+                      <Text style={[styles.stepBadgeText, { color: '#059669' }]}>3</Text>
+                    </View>
+                    <Text style={[styles.simpleStepTitle, { color: colors.text }]}>Location</Text>
+                  </View>
+
+                  <View style={styles.gpsSplitRow}>
+                    <TouchableOpacity
+                      onPress={handleUseMyGps}
+                      disabled={gpsLoading}
+                      activeOpacity={0.85}
+                      style={[
+                        styles.bigGpsBtn,
+                        {
+                          backgroundColor: colors.successSoft,
+                          borderColor: '#059669',
+                        },
+                      ]}
+                    >
+                      {gpsLoading ? (
+                        <ActivityIndicator size="small" color="#059669" />
+                      ) : (
+                        <Ionicons name="locate" size={22} color="#059669" />
+                      )}
+                      <Text style={styles.bigGpsText}>
+                        {gpsLoading ? 'Getting GPS...' : 'Use My GPS'}
+                      </Text>
+                    </TouchableOpacity>
+
+                    <View
+                      style={[
+                        styles.coordPreviewCard,
+                        {
+                          backgroundColor: colors.surface,
+                          borderColor: hasValidCoords ? '#059669' : colors.border,
+                        },
+                      ]}
+                    >
+                      <View style={styles.coordPreviewTop}>
+                        <View style={styles.coordStatusRow}>
+                          <Ionicons
+                            name={hasValidCoords ? 'checkmark-circle' : 'location-outline'}
+                            size={13}
+                            color={hasValidCoords ? '#059669' : colors.textMuted}
+                          />
+                          <Text
+                            style={[
+                              styles.coordStatusLabel,
+                              { color: hasValidCoords ? '#059669' : colors.textMuted },
+                            ]}
+                          >
+                            {hasValidCoords ? 'Ready' : 'No GPS'}
+                          </Text>
+                        </View>
+                        <TouchableOpacity
+                          onPress={() => setShowManualCoords((prev) => !prev)}
+                          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                          style={[
+                            styles.tinyEditPill,
+                            {
+                              backgroundColor: showManualCoords ? colors.primary : colors.bg,
+                              borderColor: showManualCoords ? colors.primary : colors.border,
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.tinyEditText,
+                              { color: showManualCoords ? colors.primaryText : colors.primary },
+                            ]}
+                          >
+                            {showManualCoords ? 'Done' : 'Edit'}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                      {hasValidCoords ? (
+                        <Text
+                          style={[styles.coordPreviewValues, { color: colors.text }]}
+                          numberOfLines={2}
+                        >
+                          {parsedLat.toFixed(6)}{'\n'}
+                          {parsedLng.toFixed(6)}
+                        </Text>
+                      ) : (
+                        <Text
+                          style={[styles.coordPreviewEmpty, { color: colors.textMuted }]}
+                          numberOfLines={2}
+                        >
+                          Tap GPS or Edit{'\n'}to enter Lat/Lng
+                        </Text>
+                      )}
+                    </View>
+                  </View>
+
+                  {showManualCoords && (
+                    <View style={[styles.row2, { marginTop: 9 }]}>
+                      <TextInput
+                        value={latText}
+                        onChangeText={setLatText}
+                        placeholder="Latitude"
+                        placeholderTextColor={colors.textMuted}
+                        keyboardType="numbers-and-punctuation"
+                        style={[
+                          styles.input,
+                          {
+                            flex: 1,
+                            backgroundColor: colors.surface,
+                            borderColor: colors.border,
+                            color: colors.text,
+                          },
+                        ]}
+                      />
+                      <TextInput
+                        value={lngText}
+                        onChangeText={setLngText}
+                        placeholder="Longitude"
+                        placeholderTextColor={colors.textMuted}
+                        keyboardType="numbers-and-punctuation"
+                        style={[
+                          styles.input,
+                          {
+                            flex: 1,
+                            backgroundColor: colors.surface,
+                            borderColor: colors.border,
+                            color: colors.text,
+                          },
+                        ]}
+                      />
+                    </View>
+                  )}
+
+                  <Text style={[styles.simpleSubLabel, { color: colors.textMuted }]}>
+                    TOWER TYPE
+                  </Text>
+                  <View style={styles.quickTypeRow}>
+                    {QUICK_TOWER_TYPES.map((tt) => {
+                      const active = towerType === tt;
+                      return (
+                        <TouchableOpacity
+                          key={tt}
+                          onPress={() => setTowerType(tt)}
+                          activeOpacity={0.85}
+                          style={[
+                            styles.quickTypeChip,
+                            {
+                              backgroundColor: active ? colors.primary : colors.surface,
+                              borderColor: active ? colors.primary : colors.border,
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.quickTypeText,
+                              { color: active ? colors.primaryText : colors.text },
+                            ]}
+                          >
+                            {tt}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </View>
+
+                <TouchableOpacity
+                  onPress={() => setSimpleMode(false)}
+                  activeOpacity={0.75}
+                  style={styles.switchProLink}
+                >
+                  <Ionicons name="options-outline" size={14} color={colors.primary} />
+                  <Text style={[styles.switchProText, { color: colors.textMuted }]}>
+                    Need more specs (foundation, crossings, RL, insert between)?{' '}
+                    <Text style={{ color: colors.primary, fontWeight: '800' }}>
+                      Switch to All Specs
+                    </Text>
+                  </Text>
+                </TouchableOpacity>
+              </>
+            ) : (
+              <>
             {/* 1. Line & Position */}
             {renderSectionCard(
               1,
@@ -1357,6 +1886,8 @@ export function SurveyModal({
                 )}
               </>
             )}
+              </>
+            )}
           </ScrollView>
 
           <View
@@ -1440,14 +1971,181 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  iconBox: { width: 42, height: 42, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   title: { fontSize: 17.5, fontWeight: '900', flexShrink: 1 },
   modeBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999 },
   modeBadgeText: { fontSize: 9.5, fontWeight: '900', letterSpacing: 0.4 },
   subtitle: { fontSize: 11.5, fontWeight: '600', marginTop: 2 },
   closeBtn: { padding: 6 },
+  segmentedWrap: {
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  segmentedTrack: {
+    flexDirection: 'row',
+    padding: 3,
+    borderRadius: 999,
+    borderWidth: 1,
+    gap: 4,
+  },
+  segmentedPill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    height: 36,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+  },
+  segmentedText: { fontSize: 12.5, fontWeight: '800' },
   body: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 18, gap: 12 },
+  simpleCard: {
+    borderWidth: 1,
+    borderRadius: 16,
+    padding: 13,
+  },
+  simpleStepHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    marginBottom: 10,
+  },
+  simpleStepTitle: { fontSize: 14.5, fontWeight: '900', flex: 1 },
+  inlineBackPill: {
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  inlineBackText: { fontSize: 11.5, fontWeight: '800' },
+  simpleLineScroll: { gap: 8, alignItems: 'center', paddingVertical: 1 },
+  simpleLineChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1.5,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
+  simpleLineChipText: { fontSize: 12.5, fontWeight: '800', maxWidth: 160 },
+  simpleLineVolt: { fontSize: 10.5, fontWeight: '700' },
+  newLinePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
+  newLinePillText: { fontSize: 12.5, fontWeight: '800' },
+  simpleInput: {
+    borderWidth: 1,
+    borderRadius: 11,
+    paddingHorizontal: 12,
+    height: 44,
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  bigLocInput: {
+    borderWidth: 1.5,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    height: 52,
+    fontSize: 20,
+    fontWeight: '900',
+    marginBottom: 10,
+  },
+  symbolGrid: { flexDirection: 'row', gap: 7 },
+  symbolTile: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingVertical: 11,
+    paddingHorizontal: 4,
+    borderRadius: 12,
+    borderWidth: 1.5,
+  },
+  symbolTileLabel: { fontSize: 11, fontWeight: '800' },
+  gpsSplitRow: { flexDirection: 'row', gap: 9, alignItems: 'stretch' },
+  bigGpsBtn: {
+    flex: 1.05,
+    minHeight: 68,
+    borderRadius: 13,
+    borderWidth: 1.5,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    paddingHorizontal: 10,
+  },
+  bigGpsText: { fontSize: 14, fontWeight: '900', color: '#059669' },
+  coordPreviewCard: {
+    flex: 1.25,
+    minHeight: 68,
+    borderRadius: 13,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    justifyContent: 'space-between',
+  },
+  coordPreviewTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 4,
+  },
+  coordStatusRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  coordStatusLabel: { fontSize: 10.5, fontWeight: '800' },
+  tinyEditPill: {
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  tinyEditText: { fontSize: 10.5, fontWeight: '800' },
+  coordPreviewValues: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    lineHeight: 15.5,
+    marginTop: 4,
+  },
+  coordPreviewEmpty: {
+    fontSize: 11,
+    fontWeight: '600',
+    lineHeight: 14.5,
+    marginTop: 4,
+  },
+  simpleSubLabel: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+    marginTop: 12,
+    marginBottom: 6,
+  },
+  quickTypeRow: { flexDirection: 'row', gap: 8 },
+  quickTypeChip: {
+    flex: 1,
+    height: 40,
+    borderRadius: 11,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quickTypeText: { fontSize: 13.5, fontWeight: '900' },
+  switchProLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  switchProText: { fontSize: 12, lineHeight: 17, textAlign: 'center', flexShrink: 1 },
   sectionCard: {
     borderWidth: 1,
     borderRadius: 14,
@@ -1539,10 +2237,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 10,
-    minHeight: 54,
+    minHeight: 56,
     borderRadius: 14,
     paddingHorizontal: 16,
-    paddingVertical: 8,
+    paddingVertical: 9,
   },
   saveTextWrap: { alignItems: 'center', flexShrink: 1 },
   saveText: { fontSize: 15, fontWeight: '900' },

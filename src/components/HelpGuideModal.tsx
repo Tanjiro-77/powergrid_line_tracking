@@ -10,6 +10,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { BrandLogo } from '@/src/components/BrandLogo';
 import { useTheme } from '@/src/context/ThemeContext';
 
 type GuideTab = 'map' | 'signs' | 'lines' | 'patrol' | 'export';
@@ -433,9 +434,7 @@ export function HelpGuideModal({
         >
           <View style={[styles.handle, { backgroundColor: colors.border }]} />
           <View style={[styles.header, { borderBottomColor: colors.border }]}>
-            <View style={[styles.iconBox, { backgroundColor: colors.infoSoft }]}>
-              <Ionicons name="help-circle" size={24} color={colors.primary} />
-            </View>
+            <BrandLogo size={38} />
             <View style={{ flex: 1 }}>
               <Text style={[styles.title, { color: colors.text }]}>Button Guide & Help</Text>
               <Text style={[styles.subtitle, { color: colors.textMuted }]}>
@@ -622,7 +621,6 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  iconBox: { width: 42, height: 42, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   title: { fontSize: 18, fontWeight: '900' },
   subtitle: { fontSize: 12, fontWeight: '600', marginTop: 1 },
   closeBtn: { padding: 6 },

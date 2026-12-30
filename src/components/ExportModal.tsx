@@ -14,6 +14,8 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { BrandLogo } from '@/src/components/BrandLogo';
+import { useSettings } from '@/src/context/SettingsContext';
 import { useTheme } from '@/src/context/ThemeContext';
 import { TransmissionLine } from '@/src/types/grid';
 import {
@@ -44,10 +46,12 @@ export function ExportModal({
   onClose,
   lines,
   preselectedLineIds,
-  initialFormat = 'kmz',
+  initialFormat,
 }: ExportModalProps) {
   const { colors } = useTheme();
-  const [format, setFormat] = useState<ExportFormat>(initialFormat);
+  const { settings } = useSettings();
+  const resolvedInitialFormat = initialFormat ?? settings.defaultExportFormat;
+  const [format, setFormat] = useState<ExportFormat>(resolvedInitialFormat);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [fileName, setFileName] = useState('');
   const [includeTowers, setIncludeTowers] = useState(DEFAULT_EXPORT_OPTIONS.includeTowers);
@@ -67,7 +71,8 @@ export function ExportModal({
 
   useEffect(() => {
     if (!visible) return;
-    setFormat(initialFormat);
+    setFormat(initialFormat ?? settings.defaultExportFormat);
+    setLabelStyle(settings.defaultLabelStyle);
     if (preselectedLineIds && preselectedLineIds.length > 0) {
       setSelectedIds(preselectedLineIds);
       const single =
@@ -83,7 +88,7 @@ export function ExportModal({
       setIncludePatrolLogs(true);
       setIncludePlaces(true);
     }
-  }, [visible, initialFormat, preselectedLineIds?.join(','), lines.length]);
+  }, [visible, initialFormat, settings.defaultExportFormat, settings.defaultLabelStyle, preselectedLineIds?.join(','), lines.length]);
 
   const toggleLine = (id: string) => {
     setSelectedIds((prev) =>
@@ -213,9 +218,7 @@ export function ExportModal({
         >
           <View style={[styles.handle, { backgroundColor: colors.border }]} />
           <View style={[styles.header, { borderBottomColor: colors.border }]}>
-            <View style={[styles.iconBox, { backgroundColor: `${activeFormat.tint}22` }]}>
-              <Ionicons name="download" size={22} color={activeFormat.tint} />
-            </View>
+            <BrandLogo size={36} />
             <View style={{ flex: 1 }}>
               <Text style={[styles.title, { color: colors.text }]}>
                 Export Map & Line Data
@@ -630,7 +633,6 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  iconBox: { width: 42, height: 42, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   title: { fontSize: 18, fontWeight: '900' },
   subtitle: { fontSize: 12, fontWeight: '600', marginTop: 1 },
   closeBtn: { padding: 6 },

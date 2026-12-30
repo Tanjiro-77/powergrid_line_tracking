@@ -66,6 +66,8 @@ interface TransmissionMapProps {
   savedPlaces: SavedPlace[];
   showCrosshair: boolean;
   showPolylines: boolean;
+  showTowerLabels?: boolean;
+  liteMapMode?: boolean;
   onCameraMove: (event: MapCameraMove) => void;
   onMarkerPress: (towerId: string) => void;
   onMapPress?: (coord: LatLng) => void;
@@ -73,7 +75,11 @@ interface TransmissionMapProps {
   onMapLoaded?: () => void;
 }
 
-function NativeMapLibreMap({
+const COMPASS_POSITION = { top: 120, left: 12 };
+const ATTRIBUTION_POSITION = { bottom: 6, right: 6 };
+const HITBOX_18 = { top: 18, right: 18, bottom: 18, left: 18 };
+
+const NativeMapLibreMap = React.memo(function NativeMapLibreMap({
   mapRef,
   initialCenter,
   initialZoom,
@@ -89,6 +95,7 @@ function NativeMapLibreMap({
   savedPlaces,
   showCrosshair,
   showPolylines,
+  showTowerLabels = true,
   onCameraMove,
   onMarkerPress,
   onMapPress,
@@ -257,9 +264,9 @@ function NativeMapLibreMap({
                 ? `⚠ ${t.crossings || t.name}`
                 : `Loc ${t.locNo || t.name}${t.towerType ? ` (${t.towerType.split(' ')[0]})` : ''}`,
           color: markerColor,
-          strokeColor: isSelected ? '#FDE047' : isAngle ? '#E9D5FF' : '#FFFFFF',
-          radius: isSelected ? 11 : isSub ? 9.5 : isCrossing ? 8.5 : isAngle ? 8 : 6.5,
-          strokeWidth: isSelected ? 3.5 : isSub || isAngle ? 3 : 2,
+          strokeColor: isSelected ? '#FFFFFF' : isAngle ? '#E9D5FF' : '#FFFFFF',
+          radius: isSelected ? 10.5 : isSub ? 9.5 : isCrossing ? 8.5 : isAngle ? 8 : 6.5,
+          strokeWidth: isSelected ? 2.5 : isSub || isAngle ? 3 : 2,
           isSelected: isSelected ? 1 : 0,
           isSub: isSub ? 1 : 0,
         },
@@ -267,8 +274,18 @@ function NativeMapLibreMap({
       });
     };
 
-    for (const t of towers) pushTower(t);
-    if (selectedTower && !seen.has(selectedTower.id)) {
+    // Push unselected towers first so the selected tower always paints cleanly on top
+    let selectedMatch: Tower | null = null;
+    for (const t of towers) {
+      if (selectedTower && t.id === selectedTower.id) {
+        selectedMatch = t;
+        continue;
+      }
+      pushTower(t);
+    }
+    if (selectedMatch) {
+      pushTower(selectedMatch);
+    } else if (selectedTower && !seen.has(selectedTower.id)) {
       pushTower(selectedTower);
     }
 
@@ -352,12 +369,23 @@ function NativeMapLibreMap({
   const measurePointsGeoJson = useMemo<FeatureCollection<Point>>(
     () => ({
       type: 'FeatureCollection',
-      features: measurePoints.map((pt, idx) => ({
-        type: 'Feature',
-        id: `m_pt_${idx}`,
-        properties: { label: String(idx + 1) },
-        geometry: { type: 'Point', coordinates: [pt.longitude, pt.latitude] },
-      })),
+      features: measurePoints.map((pt, idx) => {
+        const isStart = idx === 0;
+        const isEnd = idx === measurePoints.length - 1 && measurePoints.length > 1;
+        return {
+          type: 'Feature',
+          id: `m_pt_${idx}`,
+          properties: {
+            label: String(idx + 1),
+            color: isStart ? '#059669' : isEnd ? '#DC2626' : '#0E7490',
+            strokeColor: isEnd ? '#FEF08A' : '#FFFFFF',
+            radius: isStart || isEnd ? 10.5 : 8.5,
+            strokeWidth: isStart || isEnd ? 2.5 : 2,
+            casingRadius: isStart || isEnd ? 12.2 : 10,
+          },
+          geometry: { type: 'Point', coordinates: [pt.longitude, pt.latitude] },
+        };
+      }),
     }),
     [measurePoints]
   );
@@ -390,9 +418,9 @@ function NativeMapLibreMap({
         touchPitch
         compass
         compassHiddenFacingNorth={false}
-        compassPosition={{ top: 120, left: 12 }}
+        compassPosition={COMPASS_POSITION}
         attribution
-        attributionPosition={{ bottom: 6, right: 6 }}
+        attributionPosition={ATTRIBUTION_POSITION}
         logo={false}
         onDidFinishLoadingMap={() => onMapLoaded?.()}
         onPress={(e: any) => {
@@ -475,8 +503,8 @@ function NativeMapLibreMap({
           type="line"
           layout={{ 'line-cap': 'round', 'line-join': 'round' }}
           paint={{
-            'line-color': 'rgba(15,23,42,0.75)',
-            'line-width': ['+', ['get', 'width'], 3],
+            'line-color': 'rgba(2,6,23,0.84)',
+            'line-width': ['+', ['get', 'width'], 3.2],
           }}
         />
         <Layer
@@ -494,7 +522,7 @@ function NativeMapLibreMap({
       <GeoJSONSource
         id="grid-towers-src"
         data={towersGeoJson}
-        hitbox={{ top: 18, right: 18, bottom: 18, left: 18 }}
+        hitbox={HITBOX_18}
         onPress={(e: any) => {
           const feature = e?.nativeEvent?.features?.[0];
           const id = feature?.properties?.id ?? feature?.id;
@@ -504,6 +532,29 @@ function NativeMapLibreMap({
           }
         }}
       >
+        {/* Selected tower crisp concentric highlight ring */}
+        <Layer
+          id="grid-towers-selected-halo-outer"
+          type="circle"
+          filter={['==', ['get', 'isSelected'], 1]}
+          paint={{
+            'circle-color': 'rgba(14,165,233,0.18)',
+            'circle-radius': 19.5,
+            'circle-stroke-color': 'rgba(2,6,23,0.88)',
+            'circle-stroke-width': 2,
+          }}
+        />
+        <Layer
+          id="grid-towers-selected-halo"
+          type="circle"
+          filter={['==', ['get', 'isSelected'], 1]}
+          paint={{
+            'circle-color': 'rgba(253,224,71,0.12)',
+            'circle-radius': 17,
+            'circle-stroke-color': '#FDE047',
+            'circle-stroke-width': 2.8,
+          }}
+        />
         <Layer
           id="grid-towers-circle"
           type="circle"
@@ -514,21 +565,65 @@ function NativeMapLibreMap({
             'circle-stroke-width': ['get', 'strokeWidth'],
           }}
         />
+        {showTowerLabels && (
+          <>
+            <Layer
+              id="grid-towers-label"
+              type="symbol"
+              minzoom={13}
+              filter={['all', ['==', ['get', 'isSub'], 0], ['!=', ['get', 'isSelected'], 1]]}
+              layout={{
+                'text-field': ['get', 'locNo'],
+                'text-size': 11,
+                'text-offset': [0, -1.25],
+                'text-anchor': 'bottom',
+                'text-allow-overlap': false,
+              }}
+              paint={{
+                'text-color': '#FFFFFF',
+                'text-halo-color': '#020617',
+                'text-halo-width': 2.4,
+                'text-halo-blur': 0.25,
+              }}
+            />
+            <Layer
+              id="grid-towers-sub-label"
+              type="symbol"
+              minzoom={11}
+              filter={['all', ['==', ['get', 'isSub'], 1], ['!=', ['get', 'isSelected'], 1]]}
+              layout={{
+                'text-field': ['get', 'locNo'],
+                'text-size': 11.5,
+                'text-offset': [0, -1.35],
+                'text-anchor': 'bottom',
+                'text-allow-overlap': false,
+              }}
+              paint={{
+                'text-color': '#F8FAFC',
+                'text-halo-color': '#020617',
+                'text-halo-width': 2.6,
+                'text-halo-blur': 0.25,
+              }}
+            />
+          </>
+        )}
         <Layer
-          id="grid-towers-label"
+          id="grid-towers-selected-label"
           type="symbol"
-          minzoom={13}
+          filter={['==', ['get', 'isSelected'], 1]}
           layout={{
             'text-field': ['get', 'locNo'],
-            'text-size': 11,
-            'text-offset': [0, -1.35],
+            'text-size': 12.5,
+            'text-offset': [0, -1.95],
             'text-anchor': 'bottom',
-            'text-allow-overlap': false,
+            'text-allow-overlap': true,
+            'text-ignore-placement': true,
           }}
           paint={{
-            'text-color': '#FFFFFF',
-            'text-halo-color': '#0F172A',
-            'text-halo-width': 1.8,
+            'text-color': '#FEF08A',
+            'text-halo-color': '#020617',
+            'text-halo-width': 2.8,
+            'text-halo-blur': 0.25,
           }}
         />
       </GeoJSONSource>
@@ -537,7 +632,7 @@ function NativeMapLibreMap({
       <GeoJSONSource
         id="grid-places-src"
         data={placesGeoJson}
-        hitbox={{ top: 18, right: 18, bottom: 18, left: 18 }}
+        hitbox={HITBOX_18}
         onPress={(e: any) => {
           const fid = e?.nativeEvent?.features?.[0]?.properties?.id;
           const place = savedPlaces.find((p) => p.id === fid);
@@ -564,13 +659,14 @@ function NativeMapLibreMap({
           layout={{
             'text-field': ['get', 'name'],
             'text-size': 11,
-            'text-offset': [0, 1.3],
+            'text-offset': [0, 1.35],
             'text-anchor': 'top',
           }}
           paint={{
             'text-color': '#FEF3C7',
-            'text-halo-color': '#0F172A',
-            'text-halo-width': 1.8,
+            'text-halo-color': '#020617',
+            'text-halo-width': 2.4,
+            'text-halo-blur': 0.25,
           }}
         />
       </GeoJSONSource>
@@ -580,41 +676,88 @@ function NativeMapLibreMap({
         <Layer
           id="grid-measure-area-fill"
           type="fill"
-          paint={{ 'fill-color': '#22D3EE', 'fill-opacity': 0.22 }}
+          paint={{ 'fill-color': '#22D3EE', 'fill-opacity': 0.2 }}
+        />
+        <Layer
+          id="grid-measure-area-outline"
+          type="line"
+          paint={{
+            'line-color': '#22D3EE',
+            'line-width': 1.5,
+            'line-opacity': 0.78,
+            'line-dasharray': [2, 2],
+          }}
         />
       </GeoJSONSource>
       <GeoJSONSource id="grid-measure-line-src" data={measureLineGeoJson}>
         <Layer
+          id="grid-measure-line-casing"
+          type="line"
+          layout={{ 'line-cap': 'round', 'line-join': 'round' }}
+          paint={{
+            'line-color': 'rgba(2,6,23,0.88)',
+            'line-width': 6.5,
+          }}
+        />
+        <Layer
           id="grid-measure-line-layer"
           type="line"
+          layout={{ 'line-cap': 'round', 'line-join': 'round' }}
           paint={{
             'line-color': '#FDE047',
-            'line-width': 4,
-            'line-dasharray': [2, 1.5],
+            'line-width': 3.5,
+            'line-dasharray': [2, 1.4],
           }}
         />
       </GeoJSONSource>
       <GeoJSONSource id="grid-measure-pts-src" data={measurePointsGeoJson}>
         <Layer
+          id="grid-measure-pts-casing"
+          type="circle"
+          paint={{
+            'circle-color': 'rgba(2,6,23,0.75)',
+            'circle-radius': ['get', 'casingRadius'],
+          }}
+        />
+        <Layer
           id="grid-measure-pts-circle"
           type="circle"
           paint={{
-            'circle-color': '#0891B2',
-            'circle-radius': 9,
-            'circle-stroke-color': '#FEF08A',
-            'circle-stroke-width': 2.5,
+            'circle-color': ['get', 'color'],
+            'circle-radius': ['get', 'radius'],
+            'circle-stroke-color': ['get', 'strokeColor'],
+            'circle-stroke-width': ['get', 'strokeWidth'],
           }}
         />
         <Layer
           id="grid-measure-pts-label"
           type="symbol"
-          layout={{ 'text-field': ['get', 'label'], 'text-size': 10 }}
-          paint={{ 'text-color': '#FFFFFF' }}
+          layout={{
+            'text-field': ['get', 'label'],
+            'text-size': 10.5,
+            'text-allow-overlap': true,
+            'text-ignore-placement': true,
+          }}
+          paint={{
+            'text-color': '#FFFFFF',
+            'text-halo-color': '#020617',
+            'text-halo-width': 1.1,
+          }}
         />
       </GeoJSONSource>
 
       {/* TWFL Fault Pin */}
       <GeoJSONSource id="grid-fault-src" data={faultGeoJson}>
+        <Layer
+          id="grid-fault-halo"
+          type="circle"
+          paint={{
+            'circle-color': 'rgba(220,38,38,0.22)',
+            'circle-radius': 17,
+            'circle-stroke-color': 'rgba(2,6,23,0.8)',
+            'circle-stroke-width': 1.5,
+          }}
+        />
         <Layer
           id="grid-fault-circle"
           type="circle"
@@ -622,7 +765,7 @@ function NativeMapLibreMap({
             'circle-color': '#DC2626',
             'circle-radius': 11,
             'circle-stroke-color': '#FEF08A',
-            'circle-stroke-width': 3.5,
+            'circle-stroke-width': 3,
           }}
         />
         <Layer
@@ -631,29 +774,39 @@ function NativeMapLibreMap({
           layout={{
             'text-field': ['get', 'label'],
             'text-size': 11.5,
-            'text-offset': [0, -1.6],
+            'text-offset': [0, -1.75],
             'text-anchor': 'bottom',
+            'text-allow-overlap': true,
+            'text-ignore-placement': true,
           }}
           paint={{
             'text-color': '#FEF08A',
-            'text-halo-color': '#7F1D1D',
-            'text-halo-width': 2,
+            'text-halo-color': '#450A0A',
+            'text-halo-width': 2.6,
+            'text-halo-blur': 0.25,
           }}
         />
       </GeoJSONSource>
     </Map>
     {showCrosshair && (
       <View pointerEvents="none" style={styles.crosshairWrap}>
-        <View style={styles.crosshairH} />
-        <View style={styles.crosshairV} />
-        <View style={styles.crosshairDot} />
+        <View style={styles.crosshairRingOuter} />
+        <View style={styles.crosshairRingInner} />
+        <View style={[styles.crosshairArmHBack, styles.crosshairLeftBack]} />
+        <View style={[styles.crosshairArmHBack, styles.crosshairRightBack]} />
+        <View style={[styles.crosshairArmVBack, styles.crosshairTopBack]} />
+        <View style={[styles.crosshairArmVBack, styles.crosshairBottomBack]} />
+        <View style={[styles.crosshairArmH, styles.crosshairLeftFore]} />
+        <View style={[styles.crosshairArmH, styles.crosshairRightFore]} />
+        <View style={[styles.crosshairArmV, styles.crosshairTopFore]} />
+        <View style={[styles.crosshairArmV, styles.crosshairBottomFore]} />
       </View>
     )}
     </View>
   );
-}
+});
 
-export function TransmissionMap(props: TransmissionMapProps) {
+export const TransmissionMap = React.memo(function TransmissionMap(props: TransmissionMapProps) {
   const { colors } = useTheme();
 
   if (MapLibre && !isExpoGo && Platform.OS === 'android') {
@@ -676,7 +829,7 @@ export function TransmissionMap(props: TransmissionMapProps) {
       </Text>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   fallback: {
@@ -699,31 +852,67 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: '50%',
     left: '50%',
-    width: 36,
-    height: 36,
-    marginLeft: -18,
-    marginTop: -18,
+    width: 52,
+    height: 52,
+    marginLeft: -26,
+    marginTop: -26,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  crosshairH: {
+  crosshairRingOuter: {
     position: 'absolute',
-    width: 32,
-    height: 2,
-    backgroundColor: '#FEF08A',
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 3.5,
+    borderColor: 'rgba(2, 6, 23, 0.72)',
   },
-  crosshairV: {
+  crosshairRingInner: {
     position: 'absolute',
-    width: 2,
-    height: 32,
-    backgroundColor: '#FEF08A',
-  },
-  crosshairDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#0EA5E9',
+    width: 20,
+    height: 20,
+    borderRadius: 10,
     borderWidth: 1.5,
-    borderColor: '#FFFFFF',
+    borderColor: '#FEF08A',
   },
+  crosshairArmHBack: {
+    position: 'absolute',
+    top: 24,
+    height: 4,
+    width: 13,
+    borderRadius: 2,
+    backgroundColor: 'rgba(2, 6, 23, 0.72)',
+  },
+  crosshairArmVBack: {
+    position: 'absolute',
+    left: 24,
+    width: 4,
+    height: 13,
+    borderRadius: 2,
+    backgroundColor: 'rgba(2, 6, 23, 0.72)',
+  },
+  crosshairArmH: {
+    position: 'absolute',
+    top: 25,
+    height: 2,
+    width: 11,
+    borderRadius: 1,
+    backgroundColor: '#FFFFFF',
+  },
+  crosshairArmV: {
+    position: 'absolute',
+    left: 25,
+    width: 2,
+    height: 11,
+    borderRadius: 1,
+    backgroundColor: '#FFFFFF',
+  },
+  crosshairLeftBack: { left: 1 },
+  crosshairRightBack: { right: 1 },
+  crosshairTopBack: { top: 1 },
+  crosshairBottomBack: { bottom: 1 },
+  crosshairLeftFore: { left: 2 },
+  crosshairRightFore: { right: 2 },
+  crosshairTopFore: { top: 2 },
+  crosshairBottomFore: { bottom: 2 },
 });

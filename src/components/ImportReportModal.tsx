@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
+import { BrandLogo } from '@/src/components/BrandLogo';
 import { useTheme } from '@/src/context/ThemeContext';
 import { ImportReport } from '@/src/types/grid';
 
@@ -32,10 +33,10 @@ export function ImportReportModal({
   const errorCount = report.totalErrors;
   const headerTone =
     errorCount > 0 && report.totalAdded === 0
-      ? { bg: colors.dangerSoft, fg: colors.danger, icon: 'alert-circle' as const }
+      ? { color: colors.danger }
       : errorCount > 0
-        ? { bg: colors.warningSoft, fg: colors.warning, icon: 'warning' as const }
-        : { bg: colors.successSoft, fg: colors.success, icon: 'checkmark-done-circle' as const };
+        ? { color: colors.warning }
+        : { color: colors.success };
 
   return (
     <Modal visible animationType="fade" transparent onRequestClose={onClose}>
@@ -47,9 +48,7 @@ export function ImportReportModal({
           ]}
         >
           <View style={styles.header}>
-            <View style={[styles.iconBox, { backgroundColor: headerTone.bg }]}>
-              <Ionicons name={headerTone.icon} size={24} color={headerTone.fg} />
-            </View>
+            <BrandLogo size={36} borderColor={`${headerTone.color}99`} />
             <View style={{ flex: 1 }}>
               <Text style={[styles.title, { color: colors.text }]}>Import Summary Report</Text>
               <Text style={[styles.subtitle, { color: colors.textMuted }]}>
@@ -320,13 +319,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 11,
     marginBottom: 14,
-  },
-  iconBox: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   closeBtn: {
     width: 32,

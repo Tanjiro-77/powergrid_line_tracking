@@ -15,6 +15,7 @@ import * as Location from 'expo-location';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { BrandLogo } from '@/src/components/BrandLogo';
 import { useTheme } from '@/src/context/ThemeContext';
 import {
   addSavedPlace,
@@ -264,9 +265,7 @@ export function PlacesModal({
         >
           <View style={[styles.handle, { backgroundColor: colors.border }]} />
           <View style={[styles.header, { borderBottomColor: colors.border }]}>
-            <View style={[styles.iconBox, { backgroundColor: colors.warningSoft }]}>
-              <Ionicons name="bookmark" size={20} color={colors.warning} />
-            </View>
+            <BrandLogo size={34} />
             <View style={{ flex: 1 }}>
               <Text style={[styles.title, { color: colors.text }]}>My Places</Text>
               <Text style={[styles.subtitle, { color: colors.textMuted }]}>
@@ -731,7 +730,6 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  iconBox: { width: 40, height: 40, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   title: { fontSize: 19, fontWeight: '900' },
   subtitle: { fontSize: 11.5, fontWeight: '600', marginTop: 1 },
   closeBtn: { padding: 6 },

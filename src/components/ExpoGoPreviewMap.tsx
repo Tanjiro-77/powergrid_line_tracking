@@ -38,6 +38,8 @@ interface ExpoGoPreviewMapProps {
   savedPlaces: SavedPlace[];
   showCrosshair: boolean;
   showPolylines: boolean;
+  showTowerLabels?: boolean;
+  liteMapMode?: boolean;
   onCameraMove: (event: MapCameraMove) => void;
   onMarkerPress: (towerId: string) => void;
   onMapPress?: (coord: LatLng) => void;
@@ -48,7 +50,10 @@ interface ExpoGoPreviewMapProps {
 const TILE_SIZE = 256;
 const MAX_ZOOM = 21;
 const MIN_ZOOM = 3;
-const MAX_VISIBLE_LABELS = 28;
+const MAX_VISIBLE_LABELS = 14;
+const MAX_VISIBLE_PINS = 80;
+const MAX_POLYLINE_SEGMENTS = 100;
+const MIN_SEG_PX = 10;
 
 function lngToWorldX(lng: number, zoom: number): number {
   const scale = TILE_SIZE * Math.pow(2, zoom);
@@ -89,16 +94,76 @@ function getBaseTileUrl(
     case 'TERRAIN':
       return `https://tile.opentopomap.org/${z}/${x}/${y}.png`;
     case 'NORMAL':
-    default:
+    default: {
+      const sub = ['a', 'b', 'c'][Math.abs(x + y) % 3];
       return isDark
-        ? `https://a.basemaps.cartocdn.com/dark_all/${z}/${x}/${y}.png`
-        : `https://a.basemaps.cartocdn.com/rastertiles/voyager/${z}/${x}/${y}.png`;
+        ? `https://${sub}.basemaps.cartocdn.com/dark_all/${z}/${x}/${y}.png`
+        : `https://${sub}.basemaps.cartocdn.com/rastertiles/voyager/${z}/${x}/${y}.png`;
+    }
   }
 }
 
 function getHybridLabelsUrl(z: number, x: number, y: number): string {
   return `https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/${z}/${y}/${x}`;
 }
+
+interface TileItem {
+  key: string;
+  left: number;
+  top: number;
+  baseUri: string;
+  labelsUri?: string;
+}
+
+const TileLayerMemo = React.memo(function TileLayerMemo({
+  tiles,
+  scaledTilePx,
+  showLabels,
+}: {
+  tiles: TileItem[];
+  scaledTilePx: number;
+  showLabels: boolean;
+}) {
+  return (
+    <View pointerEvents="none" style={styles.fill}>
+      {tiles.map((tile) => (
+        <View
+          key={tile.key}
+          style={{
+            position: 'absolute',
+            left: tile.left,
+            top: tile.top,
+            width: scaledTilePx + 1,
+            height: scaledTilePx + 1,
+          }}
+        >
+          <Image
+            source={{ uri: tile.baseUri }}
+            recyclingKey={tile.baseUri}
+            style={styles.tileImg}
+            contentFit="fill"
+            cachePolicy="memory-disk"
+            transition={0}
+            priority="high"
+            allowDownscaling
+          />
+          {showLabels && tile.labelsUri && (
+            <Image
+              source={{ uri: tile.labelsUri }}
+              recyclingKey={tile.labelsUri}
+              style={[styles.tileImg, styles.tileOverlay]}
+              contentFit="fill"
+              cachePolicy="memory-disk"
+              transition={0}
+              priority="low"
+              allowDownscaling
+            />
+          )}
+        </View>
+      ))}
+    </View>
+  );
+});
 
 /**
  * High-FPS interactive Expo Go map canvas using ZERO-rerender transform dragging
@@ -120,6 +185,8 @@ export const ExpoGoPreviewMap = React.memo(function ExpoGoPreviewMap({
   savedPlaces,
   showCrosshair,
   showPolylines,
+  showTowerLabels = true,
+  liteMapMode = true,
   onCameraMove,
   onMarkerPress,
   onMapPress,
@@ -130,6 +197,7 @@ export const ExpoGoPreviewMap = React.memo(function ExpoGoPreviewMap({
   const [size, setSize] = useState({ width: 360, height: 700 });
   const [center, setCenter] = useState<LatLng>(initialCenter);
   const [zoom, setZoom] = useState<number>(Math.round(initialZoom));
+  const [labelsSettled, setLabelsSettled] = useState(true);
 
   const panX = useRef(new Animated.Value(0)).current;
   const panY = useRef(new Animated.Value(0)).current;
@@ -139,12 +207,28 @@ export const ExpoGoPreviewMap = React.memo(function ExpoGoPreviewMap({
   const sizeRef = useRef(size);
   const onMapPressRef = useRef(onMapPress);
   const onCameraMoveRef = useRef(onCameraMove);
+  const settleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const rafRef = useRef<number | null>(null);
 
   centerRef.current = center;
   zoomRef.current = zoom;
   sizeRef.current = size;
   onMapPressRef.current = onMapPress;
   onCameraMoveRef.current = onCameraMove;
+
+  useEffect(() => {
+    return () => {
+      if (settleTimerRef.current) clearTimeout(settleTimerRef.current);
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    };
+  }, []);
+
+  const scheduleLabelsSettle = () => {
+    if (settleTimerRef.current) clearTimeout(settleTimerRef.current);
+    settleTimerRef.current = setTimeout(() => {
+      setLabelsSettled(true);
+    }, 180);
+  };
 
   // Live gesture delta applied directly to native View transform (0 JS re-renders!)
   const gestureRef = useRef<{
@@ -189,18 +273,35 @@ export const ExpoGoPreviewMap = React.memo(function ExpoGoPreviewMap({
     const safeZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, nextZoom));
     const latDelta = (sizeRef.current.height / (TILE_SIZE * Math.pow(2, safeZoom))) * 180;
     const lngDelta = (sizeRef.current.width / (TILE_SIZE * Math.pow(2, safeZoom))) * 360;
-    onCameraMoveRef.current({
-      coordinates: nextCenter,
-      zoom: safeZoom,
-      tilt: 0,
-      bearing: 0,
-      latitudeDelta: latDelta,
-      longitudeDelta: lngDelta,
+    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    rafRef.current = requestAnimationFrame(() => {
+      onCameraMoveRef.current({
+        coordinates: nextCenter,
+        zoom: safeZoom,
+        tilt: 0,
+        bearing: 0,
+        latitudeDelta: latDelta,
+        longitudeDelta: lngDelta,
+      });
     });
   };
 
-  const commitGesture = () => {
+  const commitGesture = (evt?: any, gs?: any) => {
     const g = gestureRef.current;
+    // Detect quick single-tap / double-tap right inside PanResponder (no nested TouchableOpacity!)
+    if (!g.isPinch && gs && Math.hypot(gs.dx, gs.dy) < 7 && evt?.nativeEvent) {
+      resetTransform();
+      g.dx = 0;
+      g.dy = 0;
+      g.scale = 1;
+      const locX = evt.nativeEvent.locationX;
+      const locY = evt.nativeEvent.locationY;
+      if (typeof locX === 'number' && typeof locY === 'number') {
+        handleCanvasTapCoords(locX, locY);
+      }
+      return;
+    }
+
     if (g.dx === 0 && g.dy === 0 && g.scale === 1) {
       resetTransform();
       return;
@@ -230,6 +331,9 @@ export const ExpoGoPreviewMap = React.memo(function ExpoGoPreviewMap({
     setCenter(nextCenter);
     setZoom(nextZoom);
     emitCamera(nextCenter, nextZoom);
+    if (mapType === 'HYBRID') {
+      scheduleLabelsSettle();
+    }
   };
 
   useImperativeHandle(mapRef, () => ({
@@ -261,7 +365,8 @@ export const ExpoGoPreviewMap = React.memo(function ExpoGoPreviewMap({
   const panResponder = useMemo(
     () =>
       PanResponder.create({
-        onStartShouldSetPanResponder: (evt) => evt.nativeEvent.touches.length >= 2,
+        onStartShouldSetPanResponder: (evt) =>
+          evt.nativeEvent.touches.length >= 2 || Boolean(onMapPressRef.current),
         onMoveShouldSetPanResponder: (evt, gs) =>
           evt.nativeEvent.touches.length >= 2 ||
           Math.abs(gs.dx) > 6 ||
@@ -282,6 +387,7 @@ export const ExpoGoPreviewMap = React.memo(function ExpoGoPreviewMap({
             g.isPinch = false;
             g.startDist = 0;
           }
+          if (settleTimerRef.current) clearTimeout(settleTimerRef.current);
         },
         onPanResponderMove: (evt, gs) => {
           const touches = evt.nativeEvent.touches;
@@ -307,15 +413,14 @@ export const ExpoGoPreviewMap = React.memo(function ExpoGoPreviewMap({
           g.dy = gs.dy;
           applyTransform(gs.dx, gs.dy, 1);
         },
-        onPanResponderRelease: commitGesture,
-        onPanResponderTerminate: commitGesture,
+        onPanResponderRelease: (evt, gs) => commitGesture(evt, gs),
+        onPanResponderTerminate: () => commitGesture(),
       }),
     []
   );
 
-  const handleCanvasPress = (e: any) => {
+  const handleCanvasTapCoords = (locationX: number, locationY: number) => {
     const now = Date.now();
-    const { locationX, locationY } = e.nativeEvent;
     const z = zoomRef.current;
     const cx = lngToWorldX(centerRef.current.longitude, z);
     const cy = latToWorldY(centerRef.current.latitude, z);
@@ -354,20 +459,13 @@ export const ExpoGoPreviewMap = React.memo(function ExpoGoPreviewMap({
     const centerWy = latToWorldY(center.latitude, tileZoom);
     const halfW = size.width / 2 / scaleFactor;
     const halfH = size.height / 2 / scaleFactor;
-    // 1-tile overscan ring so dragging reveals ALREADY-LOADED tiles instead of white gaps!
-    const overscan = 1;
-    const minTx = Math.floor((centerWx - halfW) / TILE_SIZE) - overscan;
-    const maxTx = Math.floor((centerWx + halfW) / TILE_SIZE) + overscan;
-    const minTy = Math.max(0, Math.floor((centerWy - halfH) / TILE_SIZE) - overscan);
-    const maxTy = Math.min(numTiles - 1, Math.floor((centerWy + halfH) / TILE_SIZE) + overscan);
+    // Zero extra overscan ring — cuts concurrent Expo Go tile decodes by ~60%!
+    const minTx = Math.floor((centerWx - halfW) / TILE_SIZE);
+    const maxTx = Math.floor((centerWx + halfW) / TILE_SIZE);
+    const minTy = Math.max(0, Math.floor((centerWy - halfH) / TILE_SIZE));
+    const maxTy = Math.min(numTiles - 1, Math.floor((centerWy + halfH) / TILE_SIZE));
 
-    const tiles: {
-      key: string;
-      left: number;
-      top: number;
-      baseUri: string;
-      labelsUri?: string;
-    }[] = [];
+    const tiles: TileItem[] = [];
 
     for (let ty = minTy; ty <= maxTy; ty++) {
       for (let tx = minTx; tx <= maxTx; tx++) {
@@ -394,46 +492,6 @@ export const ExpoGoPreviewMap = React.memo(function ExpoGoPreviewMap({
     colors.isDark,
   ]);
 
-  // Lightweight parent fallback (no overscan) only when zoomed in close, keeping total image count low
-  const parentZoom = Math.max(MIN_ZOOM, tileZoom - 2);
-  const parentScale = Math.pow(2, zoom - parentZoom);
-  const parentTilePx = TILE_SIZE * parentScale;
-  const parentTiles = useMemo(() => {
-    if (tileZoom < 12) return [];
-    const numTiles = Math.pow(2, parentZoom);
-    const centerWx = lngToWorldX(center.longitude, parentZoom);
-    const centerWy = latToWorldY(center.latitude, parentZoom);
-    const halfW = size.width / 2 / parentScale;
-    const halfH = size.height / 2 / parentScale;
-    const minTx = Math.floor((centerWx - halfW) / TILE_SIZE);
-    const maxTx = Math.floor((centerWx + halfW) / TILE_SIZE);
-    const minTy = Math.max(0, Math.floor((centerWy - halfH) / TILE_SIZE));
-    const maxTy = Math.min(numTiles - 1, Math.floor((centerWy + halfH) / TILE_SIZE));
-    const out: { key: string; left: number; top: number; uri: string }[] = [];
-    for (let ty = minTy; ty <= maxTy; ty++) {
-      for (let tx = minTx; tx <= maxTx; tx++) {
-        const wrappedX = ((tx % numTiles) + numTiles) % numTiles;
-        out.push({
-          key: `p_${mapType}_${parentZoom}_${wrappedX}_${ty}`,
-          left: size.width / 2 + (tx * TILE_SIZE - centerWx) * parentScale,
-          top: size.height / 2 + (ty * TILE_SIZE - centerWy) * parentScale,
-          uri: getBaseTileUrl(mapType, parentZoom, wrappedX, ty, colors.isDark),
-        });
-      }
-    }
-    return out;
-  }, [
-    center.latitude,
-    center.longitude,
-    tileZoom,
-    parentZoom,
-    parentScale,
-    size.width,
-    size.height,
-    mapType,
-    colors.isDark,
-  ]);
-
   const cx = lngToWorldX(center.longitude, zoom);
   const cy = latToWorldY(center.latitude, zoom);
   const project = (pt: LatLng) => ({
@@ -441,38 +499,53 @@ export const ExpoGoPreviewMap = React.memo(function ExpoGoPreviewMap({
     y: size.height / 2 + (latToWorldY(pt.latitude, zoom) - cy),
   });
 
-  // Render clean polylines (single crisp layer when many segments for max FPS!)
+  const maxLabels = liteMapMode ? MAX_VISIBLE_LABELS : 32;
+  const maxPins = liteMapMode ? MAX_VISIBLE_PINS : 160;
+  const maxSegs = liteMapMode ? MAX_POLYLINE_SEGMENTS : 220;
+
+  // Render aggressively decimated polylines (strictly capped for smooth 60 FPS pan/pinch!)
   const polylineNodes = useMemo(() => {
     const out: React.ReactNode[] = [];
-    const totalPts = polylines.reduce((s, p) => s + p.coordinates.length, 0);
-    const useCasing = totalPts < 180;
+    let segCount = 0;
 
     const pushSegs = (
       coords: LatLng[],
       color: string,
       thickness: number,
       prefix: string,
-      casing: boolean
+      casing: boolean,
+      casingColor = 'rgba(2,6,23,0.82)',
+      casingExtra = 2.6
     ) => {
+      if (coords.length < 2) return;
+      let prev = project(coords[0]);
       for (let i = 1; i < coords.length; i++) {
-        const p1 = project(coords[i - 1]);
+        if (segCount >= maxSegs) break;
         const p2 = project(coords[i]);
+        const isLast = i === coords.length - 1;
+        const dx = p2.x - prev.x;
+        const dy = p2.y - prev.y;
+        const len = Math.hypot(dx, dy);
+        if (!isLast && len < MIN_SEG_PX) continue;
         if (
-          Math.max(p1.x, p2.x) < -80 ||
-          Math.min(p1.x, p2.x) > size.width + 80 ||
-          Math.max(p1.y, p2.y) < -80 ||
-          Math.min(p1.y, p2.y) > size.height + 80
+          Math.max(prev.x, p2.x) < -60 ||
+          Math.min(prev.x, p2.x) > size.width + 60 ||
+          Math.max(prev.y, p2.y) < -60 ||
+          Math.min(prev.y, p2.y) > size.height + 60
         ) {
+          prev = p2;
           continue;
         }
-        const dx = p2.x - p1.x;
-        const dy = p2.y - p1.y;
-        const len = Math.hypot(dx, dy);
-        if (len < 1.5) continue;
+        if (len < 2) {
+          prev = p2;
+          continue;
+        }
+        segCount++;
         const angle = `${(Math.atan2(dy, dx) * 180) / Math.PI}deg`;
-        const midX = (p1.x + p2.x) / 2;
-        const midY = (p1.y + p2.y) / 2;
-        if (casing) {
+        const midX = (prev.x + p2.x) / 2;
+        const midY = (prev.y + p2.y) / 2;
+        const casingThickness = thickness + casingExtra;
+        if (casing && segCount <= 35) {
           out.push(
             <View
               key={`${prefix}_c_${i}`}
@@ -480,10 +553,11 @@ export const ExpoGoPreviewMap = React.memo(function ExpoGoPreviewMap({
               style={{
                 position: 'absolute',
                 left: midX - len / 2,
-                top: midY - (thickness + 2.5) / 2,
+                top: midY - casingThickness / 2,
                 width: len,
-                height: thickness + 2.5,
-                backgroundColor: 'rgba(15,23,42,0.75)',
+                height: casingThickness,
+                borderRadius: casingThickness / 2,
+                backgroundColor: casingColor,
                 transform: [{ rotate: angle }],
               }}
             />
@@ -499,16 +573,20 @@ export const ExpoGoPreviewMap = React.memo(function ExpoGoPreviewMap({
               top: midY - thickness / 2,
               width: len,
               height: thickness,
+              borderRadius: thickness / 2,
               backgroundColor: color,
               transform: [{ rotate: angle }],
             }}
           />
         );
+        prev = p2;
       }
     };
 
     if (showPolylines) {
+      const useCasing = polylines.length <= 3;
       for (const ply of polylines) {
+        if (segCount >= maxSegs) break;
         pushSegs(ply.coordinates, ply.color || '#0284C7', Math.max(3.5, ply.width), ply.id, useCasing);
       }
     }
@@ -527,26 +605,59 @@ export const ExpoGoPreviewMap = React.memo(function ExpoGoPreviewMap({
         '#FACC15',
         7,
         'fault_span',
-        true
+        true,
+        'rgba(2,6,23,0.9)',
+        3.5
       );
     }
     if (roadRouteCoords.length >= 2) {
       pushSegs(roadRouteCoords, '#38BDF8', 5, 'road_route', false);
     }
     if (measurePoints.length >= 2) {
-      pushSegs(measurePoints, '#FDE047', 4, 'measure_seg', true);
+      pushSegs(measurePoints, '#FDE047', 4, 'measure_seg', true, 'rgba(2,6,23,0.88)', 3);
     }
     if (measurePoints.length >= 3) {
       pushSegs(
         [measurePoints[measurePoints.length - 1], measurePoints[0]],
-        'rgba(34,211,238,0.85)',
+        'rgba(34,211,238,0.92)',
         2.5,
         'measure_close',
-        false
+        true,
+        'rgba(2,6,23,0.7)',
+        2
       );
     }
     return out;
-  }, [polylines, showPolylines, faultEstimate, roadRouteCoords, measurePoints, center, zoom, size]);
+  }, [polylines, showPolylines, faultEstimate, roadRouteCoords, measurePoints, center, zoom, size, maxSegs]);
+
+  // Limit on-screen tower Views so mid-range phones never stutter during pan/pinch!
+  const visiblePinTowers = useMemo(() => {
+    const onScreen: { tower: Tower; x: number; y: number; priority: number }[] = [];
+    for (const t of towers) {
+      const pt = project({ latitude: t.latitude, longitude: t.longitude });
+      if (
+        pt.x < -40 ||
+        pt.x > size.width + 40 ||
+        pt.y < -40 ||
+        pt.y > size.height + 40
+      ) {
+        continue;
+      }
+      const isSelected = selectedTower?.id === t.id;
+      const isSub = t.category === 'substation';
+      const isCrossing = t.category === 'crossing';
+      const isAngle = t.category === 'angle_point';
+      if (zoom < 11.5 && !isSelected && !isSub && !isCrossing && !isAngle) continue;
+      const distCenter = Math.hypot(pt.x - size.width / 2, pt.y - size.height / 2);
+      const priority = isSelected ? -100000 : isSub ? -50000 : isCrossing ? -20000 : distCenter;
+      onScreen.push({ tower: t, x: pt.x, y: pt.y, priority });
+    }
+    if (onScreen.length > maxPins) {
+      onScreen.sort((a, b) => a.priority - b.priority);
+      return onScreen.slice(0, maxPins);
+    }
+    return onScreen;
+  }, [towers, selectedTower?.id, center, zoom, size, maxPins]);
 
   const onLayout = (e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout;
@@ -579,8 +690,9 @@ export const ExpoGoPreviewMap = React.memo(function ExpoGoPreviewMap({
       onLayout={onLayout}
       {...panResponder.panHandlers}
     >
-      {/* Single transform world container (no hardware texture re-upload stalls!) */}
+      {/* Single GPU-composited world container for silky smooth pan/pinch! */}
       <Animated.View
+        renderToHardwareTextureAndroid
         style={[
           styles.fill,
           {
@@ -592,64 +704,11 @@ export const ExpoGoPreviewMap = React.memo(function ExpoGoPreviewMap({
           },
         ]}
       >
-        {/* Parent fallback tiles (instant backdrop while high-res tiles load) */}
-        <View pointerEvents="none" style={styles.fill}>
-          {parentTiles.map((pt) => (
-            <Image
-              key={pt.key}
-              source={{ uri: pt.uri }}
-              recyclingKey={pt.uri}
-              style={{
-                position: 'absolute',
-                left: pt.left,
-                top: pt.top,
-                width: parentTilePx + 1,
-                height: parentTilePx + 1,
-              }}
-              contentFit="fill"
-              cachePolicy="memory-disk"
-            />
-          ))}
-        </View>
-
-        {/* Crisp raster satellite / street tiles with 1-tile preloaded overscan ring */}
-        <View pointerEvents="none" style={styles.fill}>
-          {visibleTiles.map((tile) => (
-            <View
-              key={tile.key}
-              style={{
-                position: 'absolute',
-                left: tile.left,
-                top: tile.top,
-                width: scaledTilePx + 1,
-                height: scaledTilePx + 1,
-              }}
-            >
-              <Image
-                source={{ uri: tile.baseUri }}
-                recyclingKey={tile.baseUri}
-                style={styles.tileImg}
-                contentFit="fill"
-                cachePolicy="memory-disk"
-              />
-              {tile.labelsUri && (
-                <Image
-                  source={{ uri: tile.labelsUri }}
-                  recyclingKey={tile.labelsUri}
-                  style={[styles.tileImg, styles.tileOverlay]}
-                  contentFit="fill"
-                  cachePolicy="memory-disk"
-                />
-              )}
-            </View>
-          ))}
-        </View>
-
-        {/* Tap catcher for Survey / Measure / Double-Tap Zoom */}
-        <TouchableOpacity
-          activeOpacity={1}
-          onPress={handleCanvasPress}
-          style={styles.fill}
+        {/* Memoized raster tiles — zero re-decode when pins/HUD update */}
+        <TileLayerMemo
+          tiles={visibleTiles}
+          scaledTilePx={scaledTilePx}
+          showLabels={labelsSettled && mapType === 'HYBRID'}
         />
 
         {/* Substation / boundary polygons */}
@@ -660,6 +719,9 @@ export const ExpoGoPreviewMap = React.memo(function ExpoGoPreviewMap({
           const maxX = Math.max(...pts.map((p) => p.x));
           const minY = Math.min(...pts.map((p) => p.y));
           const maxY = Math.max(...pts.map((p) => p.y));
+          if (maxX < -40 || minX > size.width + 40 || maxY < -40 || minY > size.height + 40) {
+            return null;
+          }
           return (
             <View
               key={pg.id}
@@ -679,29 +741,25 @@ export const ExpoGoPreviewMap = React.memo(function ExpoGoPreviewMap({
           );
         })}
 
-        {/* Lines */}
+        {/* Simplified Lines */}
         {polylineNodes}
 
-        {/* Tower & Substation Pins + FULL UNCLIPPED labels (capped for smooth FPS) */}
-        {towers.map((t) => {
-          const pt = project({ latitude: t.latitude, longitude: t.longitude });
-          if (
-            pt.x < -70 ||
-            pt.x > size.width + 70 ||
-            pt.y < -60 ||
-            pt.y > size.height + 60
-          ) {
-            return null;
-          }
+        {/* Capped Tower & Substation Pins + High-contrast labels */}
+        {visiblePinTowers.map(({ tower: t, x, y }) => {
+          const pt = { x, y };
           const isSelected = selectedTower?.id === t.id;
           const isSub = t.category === 'substation';
           const isCrossing = t.category === 'crossing';
           const isAngle = t.category === 'angle_point';
           const pinColor = t.lineColor || colors.primary;
+          const isPriorityLabel = isSelected || isSub || isCrossing;
           const wantLabel =
-            (isSelected || isSub || isCrossing || zoom >= 12.5) &&
-            labelsShown < MAX_VISIBLE_LABELS;
-          if (wantLabel) labelsShown++;
+            isSelected ||
+            (showTowerLabels &&
+              (isSub || isCrossing
+                ? true
+                : zoom >= 13.5 && labelsShown < maxLabels));
+          if (wantLabel && !isPriorityLabel) labelsShown++;
 
           const shortType = t.towerType ? ` · ${t.towerType.split(' ')[0]}` : '';
           const ext = t.extension ? ` ${t.extension}` : '';
@@ -714,7 +772,7 @@ export const ExpoGoPreviewMap = React.memo(function ExpoGoPreviewMap({
                 : `Loc ${t.locNo || t.name}`;
 
           // Pure fast View shapes (no heavy Ionicons font glyph rasterization per marker!)
-          const signSize = isSelected ? 22 : isSub ? 17 : isCrossing ? 16 : isAngle ? 14 : 13;
+          const signSize = isSelected ? 20 : isSub ? 17 : isCrossing ? 16 : isAngle ? 14 : 13;
           const signBg = isSelected
             ? '#0EA5E9'
             : isCrossing
@@ -737,10 +795,16 @@ export const ExpoGoPreviewMap = React.memo(function ExpoGoPreviewMap({
                   },
                 ]}
               >
+                {isSelected && (
+                  <>
+                    <View pointerEvents="none" style={styles.selectedRingOuter} />
+                    <View pointerEvents="none" style={styles.selectedRingInner} />
+                  </>
+                )}
                 <View
                   style={{
                     backgroundColor: signBg,
-                    borderColor: isSelected ? '#FDE047' : '#FFFFFF',
+                    borderColor: '#FFFFFF',
                     borderWidth: isSelected ? 2.5 : 1.75,
                     borderRadius: isSub ? 4 : isCrossing ? 3 : isAngle ? 2 : signSize / 2,
                     width: signSize,
@@ -756,8 +820,8 @@ export const ExpoGoPreviewMap = React.memo(function ExpoGoPreviewMap({
                     styles.labelAnchor,
                     {
                       left: pt.x - 95,
-                      top: pt.y - (isSelected ? 38 : 32),
-                      zIndex: isSelected ? 24 : 11,
+                      top: pt.y - (isSelected ? 46 : 33),
+                      zIndex: isSelected ? 24 : isSub ? 15 : isCrossing ? 13 : 11,
                     },
                   ]}
                 >
@@ -766,15 +830,30 @@ export const ExpoGoPreviewMap = React.memo(function ExpoGoPreviewMap({
                       styles.pinLabel,
                       {
                         backgroundColor: isSelected
-                          ? '#0EA5E9'
-                          : isSub
-                            ? 'rgba(30, 41, 59, 0.92)'
-                            : 'rgba(15, 23, 42, 0.88)',
-                        borderColor: isSelected ? '#FDE047' : 'rgba(255,255,255,0.28)',
+                          ? 'rgba(2, 6, 23, 0.96)'
+                          : isCrossing
+                            ? 'rgba(120, 53, 15, 0.94)'
+                            : isSub
+                              ? 'rgba(15, 23, 42, 0.95)'
+                              : 'rgba(2, 6, 23, 0.9)',
+                        borderColor: isSelected
+                          ? '#FDE047'
+                          : isCrossing
+                            ? '#FCD34D'
+                            : isSub
+                              ? 'rgba(226, 232, 240, 0.82)'
+                              : 'rgba(255, 255, 255, 0.48)',
+                        borderWidth: isSelected ? 1.5 : 1,
                       },
                     ]}
                   >
-                    <Text style={styles.pinLabelText} numberOfLines={1}>
+                    <Text
+                      style={[
+                        styles.pinLabelText,
+                        isSelected && styles.pinLabelTextSelected,
+                      ]}
+                      numberOfLines={1}
+                    >
                       {labelText}
                     </Text>
                   </View>
@@ -813,10 +892,10 @@ export const ExpoGoPreviewMap = React.memo(function ExpoGoPreviewMap({
                 <View
                   style={[
                     styles.pinLabel,
-                    { backgroundColor: 'rgba(120, 53, 15, 0.92)', borderColor: '#FDE047' },
+                    { backgroundColor: 'rgba(69, 26, 3, 0.94)', borderColor: '#FDE047' },
                   ]}
                 >
-                  <Text style={styles.pinLabelText} numberOfLines={1}>
+                  <Text style={[styles.pinLabelText, { color: '#FEF3C7' }]} numberOfLines={1}>
                     {p.name}
                   </Text>
                 </View>
@@ -825,16 +904,44 @@ export const ExpoGoPreviewMap = React.memo(function ExpoGoPreviewMap({
           );
         })}
 
-        {/* Measurement vertices */}
+        {/* Measurement vertices (distinct Start / Mid / End styling) */}
         {measurePoints.map((mp, idx) => {
           const pt = project(mp);
+          const isStart = idx === 0;
+          const isEnd = idx === measurePoints.length - 1 && measurePoints.length > 1;
+          const nodeSize = isStart || isEnd ? 24 : 20;
+          const backingSize = nodeSize + 4;
           return (
             <View
               key={`mp_${idx}`}
               pointerEvents="none"
-              style={[styles.measureNode, { left: pt.x - 10, top: pt.y - 10 }]}
+              style={[
+                styles.measureNodeBacking,
+                {
+                  left: pt.x - backingSize / 2,
+                  top: pt.y - backingSize / 2,
+                  width: backingSize,
+                  height: backingSize,
+                  borderRadius: backingSize / 2,
+                  zIndex: isStart || isEnd ? 29 : 28,
+                },
+              ]}
             >
-              <Text style={styles.measureNodeText}>{idx + 1}</Text>
+              <View
+                style={[
+                  styles.measureNode,
+                  {
+                    width: nodeSize,
+                    height: nodeSize,
+                    borderRadius: nodeSize / 2,
+                    backgroundColor: isStart ? '#059669' : isEnd ? '#DC2626' : '#0E7490',
+                    borderColor: isEnd ? '#FEF08A' : '#FFFFFF',
+                    borderWidth: isStart || isEnd ? 2.5 : 2,
+                  },
+                ]}
+              >
+                <Text style={styles.measureNodeText}>{idx + 1}</Text>
+              </View>
             </View>
           );
         })}
@@ -844,12 +951,31 @@ export const ExpoGoPreviewMap = React.memo(function ExpoGoPreviewMap({
           (() => {
             const pt = project(faultEstimate.interpolatedCoord);
             return (
-              <View
-                pointerEvents="none"
-                style={[styles.faultPin, { left: pt.x - 16, top: pt.y - 16 }]}
-              >
-                <Ionicons name="flash" size={16} color="#FEF08A" />
-              </View>
+              <React.Fragment>
+                <View
+                  pointerEvents="none"
+                  style={[styles.faultRingOuter, { left: pt.x - 22, top: pt.y - 22 }]}
+                />
+                <View
+                  pointerEvents="none"
+                  style={[styles.faultPin, { left: pt.x - 16, top: pt.y - 16 }]}
+                >
+                  <Ionicons name="flash" size={16} color="#FEF08A" />
+                </View>
+                <View
+                  pointerEvents="none"
+                  style={[
+                    styles.labelAnchor,
+                    { left: pt.x - 95, top: pt.y - 46, zIndex: 31 },
+                  ]}
+                >
+                  <View style={styles.faultLabel}>
+                    <Text style={styles.faultLabelText} numberOfLines={1}>
+                      {`FAULT ${faultEstimate.inputDistanceKm.toFixed(2)} km`}
+                    </Text>
+                  </View>
+                </View>
+              </React.Fragment>
             );
           })()}
       </Animated.View>
@@ -857,9 +983,16 @@ export const ExpoGoPreviewMap = React.memo(function ExpoGoPreviewMap({
       {/* Center Crosshair Target (fixed on screen) */}
       {showCrosshair && (
         <View pointerEvents="none" style={styles.crosshairWrap}>
-          <View style={styles.crosshairH} />
-          <View style={styles.crosshairV} />
-          <View style={styles.crosshairDot} />
+          <View style={styles.crosshairRingOuter} />
+          <View style={styles.crosshairRingInner} />
+          <View style={[styles.crosshairArmHBack, styles.crosshairLeftBack]} />
+          <View style={[styles.crosshairArmHBack, styles.crosshairRightBack]} />
+          <View style={[styles.crosshairArmVBack, styles.crosshairTopBack]} />
+          <View style={[styles.crosshairArmVBack, styles.crosshairBottomBack]} />
+          <View style={[styles.crosshairArmH, styles.crosshairLeftFore]} />
+          <View style={[styles.crosshairArmH, styles.crosshairRightFore]} />
+          <View style={[styles.crosshairArmV, styles.crosshairTopFore]} />
+          <View style={[styles.crosshairArmV, styles.crosshairBottomFore]} />
         </View>
       )}
 
@@ -886,8 +1019,11 @@ export const ExpoGoPreviewMap = React.memo(function ExpoGoPreviewMap({
       </View>
 
       {/* Attribution & live close-up zoom badge */}
-      <View pointerEvents="none" style={styles.attribPill}>
-        <Text style={styles.attribText}>
+      <View
+        pointerEvents="none"
+        style={[styles.attribPill, { maxWidth: Math.max(120, size.width - 24) }]}
+      >
+        <Text style={styles.attribText} numberOfLines={1}>
           {attributionLabel} · Zoom {zoom.toFixed(1)}/{MAX_ZOOM}
           {zoom >= 18.5 ? ' (CLOSE-UP)' : ''}
         </Text>
@@ -928,21 +1064,42 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  selectedRingOuter: {
+    position: 'absolute',
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: 'rgba(14, 165, 233, 0.2)',
+    borderWidth: 2,
+    borderColor: 'rgba(2, 6, 23, 0.85)',
+  },
+  selectedRingInner: {
+    position: 'absolute',
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 2.5,
+    borderColor: '#FDE047',
+  },
   labelAnchor: {
     position: 'absolute',
     width: 190,
     alignItems: 'center',
   },
   pinLabel: {
-    paddingHorizontal: 6,
+    paddingHorizontal: 7,
     paddingVertical: 2,
-    borderRadius: 5,
+    borderRadius: 6,
     borderWidth: 1,
   },
   pinLabelText: {
     fontSize: 10.5,
     fontWeight: '800',
     color: '#FFFFFF',
+  },
+  pinLabelTextSelected: {
+    fontSize: 11,
+    color: '#FEF08A',
   },
   placePin: {
     position: 'absolute',
@@ -956,22 +1113,30 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     zIndex: 18,
   },
-  measureNode: {
+  measureNodeBacking: {
     position: 'absolute',
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: '#0891B2',
-    borderWidth: 2,
-    borderColor: '#FEF08A',
+    backgroundColor: 'rgba(2, 6, 23, 0.72)',
     alignItems: 'center',
     justifyContent: 'center',
-    zIndex: 28,
+  },
+  measureNode: {
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   measureNodeText: {
     color: '#FFFFFF',
-    fontSize: 10,
+    fontSize: 10.5,
     fontWeight: '900',
+  },
+  faultRingOuter: {
+    position: 'absolute',
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(220, 38, 38, 0.22)',
+    borderWidth: 2,
+    borderColor: 'rgba(2, 6, 23, 0.78)',
+    zIndex: 29,
   },
   faultPin: {
     position: 'absolute',
@@ -979,44 +1144,93 @@ const styles = StyleSheet.create({
     height: 32,
     borderRadius: 16,
     backgroundColor: '#DC2626',
-    borderWidth: 2,
+    borderWidth: 2.5,
     borderColor: '#FEF08A',
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 30,
   },
+  faultLabel: {
+    backgroundColor: 'rgba(69, 10, 10, 0.94)',
+    borderColor: '#FEF08A',
+    borderWidth: 1.25,
+    borderRadius: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  faultLabelText: {
+    color: '#FEF08A',
+    fontSize: 10.5,
+    fontWeight: '900',
+  },
   crosshairWrap: {
     position: 'absolute',
     top: '50%',
     left: '50%',
-    width: 36,
-    height: 36,
-    marginLeft: -18,
-    marginTop: -18,
+    width: 52,
+    height: 52,
+    marginLeft: -26,
+    marginTop: -26,
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 25,
   },
-  crosshairH: {
+  crosshairRingOuter: {
     position: 'absolute',
-    width: 32,
-    height: 2,
-    backgroundColor: '#FEF08A',
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 3.5,
+    borderColor: 'rgba(2, 6, 23, 0.72)',
   },
-  crosshairV: {
+  crosshairRingInner: {
     position: 'absolute',
-    width: 2,
-    height: 32,
-    backgroundColor: '#FEF08A',
-  },
-  crosshairDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#0EA5E9',
+    width: 20,
+    height: 20,
+    borderRadius: 10,
     borderWidth: 1.5,
-    borderColor: '#FFFFFF',
+    borderColor: '#FEF08A',
   },
+  crosshairArmHBack: {
+    position: 'absolute',
+    top: 24,
+    height: 4,
+    width: 13,
+    borderRadius: 2,
+    backgroundColor: 'rgba(2, 6, 23, 0.72)',
+  },
+  crosshairArmVBack: {
+    position: 'absolute',
+    left: 24,
+    width: 4,
+    height: 13,
+    borderRadius: 2,
+    backgroundColor: 'rgba(2, 6, 23, 0.72)',
+  },
+  crosshairArmH: {
+    position: 'absolute',
+    top: 25,
+    height: 2,
+    width: 11,
+    borderRadius: 1,
+    backgroundColor: '#FFFFFF',
+  },
+  crosshairArmV: {
+    position: 'absolute',
+    left: 25,
+    width: 2,
+    height: 11,
+    borderRadius: 1,
+    backgroundColor: '#FFFFFF',
+  },
+  crosshairLeftBack: { left: 1 },
+  crosshairRightBack: { right: 1 },
+  crosshairTopBack: { top: 1 },
+  crosshairBottomBack: { bottom: 1 },
+  crosshairLeftFore: { left: 2 },
+  crosshairRightFore: { right: 2 },
+  crosshairTopFore: { top: 2 },
+  crosshairBottomFore: { bottom: 2 },
   zoomBox: {
     position: 'absolute',
     left: 12,
@@ -1035,7 +1249,9 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 12,
     bottom: 6,
-    backgroundColor: 'rgba(15, 23, 42, 0.72)',
+    backgroundColor: 'rgba(2, 6, 23, 0.82)',
+    borderColor: 'rgba(255, 255, 255, 0.18)',
+    borderWidth: 1,
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: 6,

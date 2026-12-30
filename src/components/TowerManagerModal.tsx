@@ -13,6 +13,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { BrandLogo } from '@/src/components/BrandLogo';
 import { useTheme } from '@/src/context/ThemeContext';
 import {
   deleteTowerById,
@@ -203,6 +204,7 @@ export function TowerManagerModal({
           <View style={[styles.handle, { backgroundColor: colors.border }]} />
           <View style={styles.header}>
             <View style={[styles.colorDot, { backgroundColor: line.color }]} />
+            <BrandLogo size={30} />
             <View style={{ flex: 1 }}>
               <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
                 Manage Towers · {line.name}

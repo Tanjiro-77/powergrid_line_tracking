@@ -9,18 +9,26 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AboutModal } from '@/src/components/AboutModal';
+import { BrandLogo } from '@/src/components/BrandLogo';
 import { ExportModal } from '@/src/components/ExportModal';
+import { showGridToast } from '@/src/components/GridToast';
 import { HelpGuideModal } from '@/src/components/HelpGuideModal';
+import { PowergridFieldHubModal } from '@/src/components/PowergridFieldHub';
+import { ShiftPermitLogModal } from '@/src/components/ShiftPermitLogModal';
 import {
   EarthResistanceCard,
   SagCalculatorCard,
   TwflZoneConverterCard,
 } from '@/src/components/ToolsCalculators';
+import { TowerProfileModal } from '@/src/components/TowerProfileModal';
+import { WelcomeTourModal } from '@/src/components/WelcomeTourModal';
 import { useGrid } from '@/src/context/GridContext';
+import { useSettings } from '@/src/context/SettingsContext';
 import { useTheme } from '@/src/context/ThemeContext';
 import {
   addPatrolLog,
@@ -45,6 +53,7 @@ import {
   runCustomExport,
 } from '@/src/utils/exporters';
 import { estimateFaultLocation } from '@/src/utils/geo';
+import { pickAndRestoreBackupJson } from '@/src/utils/importer';
 import { buildGoogleMapsLink } from '@/src/utils/navigation';
 
 type ToolsTab = 'dispatch' | 'ptw' | 'calc' | 'export';
@@ -81,12 +90,19 @@ const VOLTAGE_SAFETY_NOTES = [
 
 export default function ToolsScreen() {
   const { colors } = useTheme();
-  const { lines, refreshLines } = useGrid();
+  const { lines, refreshLines, requestMapJump } = useGrid();
+  const { settings } = useSettings();
 
   const [tab, setTab] = useState<ToolsTab>('dispatch');
   const [exportModalVisible, setExportModalVisible] = useState(false);
-  const [exportInitialFormat, setExportInitialFormat] = useState<ExportFormat>('kmz');
+  const [exportInitialFormat, setExportInitialFormat] = useState<ExportFormat | undefined>(undefined);
   const [helpVisible, setHelpVisible] = useState(false);
+  const [aboutVisible, setAboutVisible] = useState(false);
+  const [tourVisible, setTourVisible] = useState(false);
+  const [fieldHubVisible, setFieldHubVisible] = useState(false);
+  const [permitLogVisible, setPermitLogVisible] = useState(false);
+  const [profileLineId, setProfileLineId] = useState<string | null>(null);
+  const profileLine = lines.find((l) => l.id === profileLineId) || null;
 
   // Tripping dispatch state
   const [selectedLineId, setSelectedLineId] = useState('');
@@ -321,13 +337,33 @@ export default function ToolsScreen() {
       style={[styles.root, { backgroundColor: colors.bg }]}
     >
       <View style={styles.header}>
-        <View>
-          <Text style={[styles.title, { color: colors.text }]}>POWERGRID Tools</Text>
-          <Text style={[styles.subtitle, { color: colors.textMuted }]}>
-            Offline O&M & TLMC field toolkit
-          </Text>
+        <View style={styles.headerTitleGroup}>
+          <BrandLogo size={38} />
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.title, { color: colors.text }]}>POWERGRID Tools</Text>
+            <Text style={[styles.subtitle, { color: colors.textMuted }]}>
+              Offline O&M & TLMC field toolkit
+            </Text>
+          </View>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+          <TouchableOpacity
+            onPress={() => setAboutVisible(true)}
+            style={[
+              styles.freeBadge,
+              {
+                backgroundColor: colors.surface,
+                borderWidth: 1,
+                borderColor: colors.border,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 4,
+              },
+            ]}
+          >
+            <Ionicons name="information-circle-outline" size={15} color={colors.primary} />
+            <Text style={[styles.freeBadgeText, { color: colors.text }]}>About</Text>
+          </TouchableOpacity>
           <TouchableOpacity
             onPress={() => setHelpVisible(true)}
             style={[
@@ -357,13 +393,34 @@ export default function ToolsScreen() {
         style={styles.subTabScroll}
         contentContainerStyle={styles.subTabRow}
       >
-        {tabButton('dispatch', 'Tripping Dispatch', 'flash')}
-        {tabButton('ptw', 'Safety PTW', 'shield-checkmark')}
-        {tabButton('calc', 'Calculators & Ω', 'calculator')}
-        {tabButton('export', 'Export Files', 'download')}
+        {tabButton('dispatch', 'Trip Alert', 'flash')}
+        {tabButton('ptw', 'Safety', 'shield-checkmark')}
+        {tabButton('calc', 'Calc', 'calculator')}
+        {tabButton('export', 'Export', 'download')}
       </ScrollView>
 
       <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
+        {settings.keepScreenSimple && (
+          <View
+            style={[
+              styles.tipPill,
+              { backgroundColor: colors.infoSoft, borderColor: `${colors.primary}44` },
+            ]}
+          >
+            <Ionicons name="bulb-outline" size={15} color={colors.primary} />
+            <Text style={[styles.tipPillText, { color: colors.text }]}>
+              <Text style={{ fontWeight: '800', color: colors.primary }}>What this does: </Text>
+              {tab === 'dispatch'
+                ? 'Make a ready WhatsApp fault message with Google Maps links.'
+                : tab === 'ptw'
+                  ? 'Tick off 8 safety checks before climbing or working.'
+                  : tab === 'calc'
+                    ? 'Check wire sag, fault km, and earthing Ω readings.'
+                    : 'Save your lines for Google Earth, My Maps, Excel, or backup.'}
+            </Text>
+          </View>
+        )}
+
         {tab === 'dispatch' && (
           <View
             style={[
@@ -377,10 +434,10 @@ export default function ToolsScreen() {
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={[styles.cardTitle, { color: colors.text }]}>
-                  Emergency Tripping Dispatch
+                  Trip Alert Message
                 </Text>
                 <Text style={[styles.cardSub, { color: colors.textMuted, marginBottom: 0 }]}>
-                  Fast WhatsApp / Control Room message with nearest tower links
+                  Ready fault message with nearest tower map links
                 </Text>
               </View>
             </View>
@@ -609,13 +666,63 @@ export default function ToolsScreen() {
               style={[styles.ctaBtn, { backgroundColor: '#DC2626', marginTop: 12 }]}
             >
               <Ionicons name="logo-whatsapp" size={19} color="#FFFFFF" />
-              <Text style={styles.ctaText}>Share Dispatch & Save Patrol Log</Text>
+              <Text style={styles.ctaText}>Send WhatsApp & Save Log</Text>
             </TouchableOpacity>
           </View>
         )}
 
         {tab === 'ptw' && (
           <>
+            {/* POWERGRID Power Pack shortcuts */}
+            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
+              <TouchableOpacity
+                onPress={() => setPermitLogVisible(true)}
+                style={[
+                  styles.card,
+                  {
+                    flex: 1,
+                    marginBottom: 0,
+                    backgroundColor: colors.surface,
+                    borderColor: '#059669',
+                    padding: 12,
+                  },
+                ]}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                  <Ionicons name="document-text-outline" size={18} color="#059669" />
+                  <Text style={{ fontSize: 13, fontWeight: '900', color: colors.text }}>
+                    Permit Log
+                  </Text>
+                </View>
+                <Text style={{ fontSize: 11, color: colors.textMuted }}>
+                  Track Active / Closed PTW shutdowns
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => setFieldHubVisible(true)}
+                style={[
+                  styles.card,
+                  {
+                    flex: 1,
+                    marginBottom: 0,
+                    backgroundColor: colors.surface,
+                    borderColor: '#D97706',
+                    padding: 12,
+                  },
+                ]}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                  <Ionicons name="book-outline" size={18} color="#D97706" />
+                  <Text style={{ fontSize: 13, fontWeight: '900', color: colors.text }}>
+                    Field Codes
+                  </Text>
+                </View>
+                <Text style={{ fontSize: 11, color: colors.textMuted }}>
+                  Tower, CAT-I/II/III, RoW & Soil guide
+                </Text>
+              </TouchableOpacity>
+            </View>
+
             <View
               style={[
                 styles.card,
@@ -625,10 +732,10 @@ export default function ToolsScreen() {
               <View style={styles.rowBetween}>
                 <View style={{ flex: 1, paddingRight: 10 }}>
                   <Text style={[styles.cardTitle, { color: colors.text }]}>
-                    PTW / Line Clear Safety Checklist
+                    Safety Checklist (8 Steps)
                   </Text>
                   <Text style={[styles.cardSub, { color: colors.textMuted, marginBottom: 0 }]}>
-                    Saved offline automatically
+                    Saved on your phone automatically
                   </Text>
                 </View>
                 <TouchableOpacity
@@ -772,7 +879,7 @@ export default function ToolsScreen() {
                     { color: ptwAllChecked ? '#FFFFFF' : colors.primaryText },
                   ]}
                 >
-                  Share Checklist Summary
+                  Share Safety Summary
                 </Text>
               </TouchableOpacity>
             </View>
@@ -807,6 +914,47 @@ export default function ToolsScreen() {
 
         {tab === 'calc' && (
           <>
+            <TouchableOpacity
+              onPress={() => {
+                if (lines.length === 0) {
+                  Alert.alert('No Lines Loaded', 'Import a line or load samples first to view the span & height profile.');
+                  return;
+                }
+                setProfileLineId(selectedLineId || lines[0].id);
+              }}
+              style={[
+                styles.card,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.primary,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 11,
+                },
+              ]}
+            >
+              <View
+                style={{
+                  width: 42,
+                  height: 42,
+                  borderRadius: 12,
+                  backgroundColor: colors.infoSoft,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Ionicons name="bar-chart-outline" size={21} color={colors.primary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.cardTitle, { color: colors.text }]}>
+                  Span & Elevation Profile Chart
+                </Text>
+                <Text style={[styles.cardSub, { color: colors.textMuted, marginBottom: 0 }]}>
+                  See every tower height (RL) & spot the longest span instantly
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.primary} />
+            </TouchableOpacity>
             <SagCalculatorCard />
             <TwflZoneConverterCard />
             <EarthResistanceCard
@@ -832,9 +980,9 @@ export default function ToolsScreen() {
                   <Ionicons name="options" size={24} color="#FFFFFF" />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.exportHeroTitle}>Custom Export Builder</Text>
+                  <Text style={styles.exportHeroTitle}>Choose What to Export</Text>
                   <Text style={styles.exportHeroSub}>
-                    Pick exact lines, fields, label style & output format
+                    Pick lines, details & file type before saving
                   </Text>
                 </View>
                 <View style={styles.exportHeroChevron}>
@@ -857,10 +1005,10 @@ export default function ToolsScreen() {
               ]}
             >
               <Text style={[styles.cardTitle, { color: colors.text }]}>
-                Quick Export — Google & GIS Formats
+                One-Tap Export
               </Text>
               <Text style={[styles.cardSub, { color: colors.textMuted }]}>
-                Every extension opens directly in Google Earth, Google My Maps, Sheets, QGIS or GPS apps
+                Opens directly in Google Earth, My Maps, Excel, or GPS apps
               </Text>
 
               {[
@@ -1085,15 +1233,156 @@ export default function ToolsScreen() {
                 </TouchableOpacity>
               ))}
             </View>
+
+            <View
+              style={[
+                styles.card,
+                { backgroundColor: colors.surface, borderColor: colors.primary },
+              ]}
+            >
+              <Text style={[styles.cardTitle, { color: colors.text }]}>
+                Restore Full Backup (.JSON)
+              </Text>
+              <Text style={[styles.cardSub, { color: colors.textMuted }]}>
+                Restore lines, towers, patrol logs, saved places & earth readings from a GridTrace JSON backup file
+              </Text>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <TouchableOpacity
+                  onPress={async () => {
+                    try {
+                      const res = await pickAndRestoreBackupJson('merge');
+                      if (!res) return;
+                      await refreshLines();
+                      await loadEarth();
+                      showGridToast(
+                        `Merged ${res.linesRestored} lines & ${res.towersRestored} towers!`,
+                        'success'
+                      );
+                    } catch (err: any) {
+                      Alert.alert('Restore Failed', err?.message || 'Invalid backup file.');
+                    }
+                  }}
+                  style={[
+                    styles.ctaBtn,
+                    { flex: 1, backgroundColor: colors.primary, height: 42 },
+                  ]}
+                >
+                  <Ionicons name="git-merge-outline" size={17} color={colors.primaryText} />
+                  <Text style={[styles.ctaText, { fontSize: 13, color: colors.primaryText }]}>
+                    Merge Backup
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => {
+                    Alert.alert(
+                      'Replace All With Backup?',
+                      'This replaces all current local data with the backup file you pick. Continue?',
+                      [
+                        { text: 'Cancel', style: 'cancel' },
+                        {
+                          text: 'Pick & Replace',
+                          style: 'destructive',
+                          onPress: async () => {
+                            try {
+                              const res = await pickAndRestoreBackupJson('replace');
+                              if (!res) return;
+                              await refreshLines();
+                              await loadEarth();
+                              showGridToast(
+                                `Restored ${res.linesRestored} lines & ${res.towersRestored} towers!`,
+                                'success'
+                              );
+                            } catch (err: any) {
+                              Alert.alert(
+                                'Restore Failed',
+                                err?.message || 'Invalid backup file.'
+                              );
+                            }
+                          },
+                        },
+                      ]
+                    );
+                  }}
+                  style={[
+                    styles.ctaBtn,
+                    {
+                      flex: 1,
+                      backgroundColor: colors.surfaceAlt,
+                      borderWidth: 1,
+                      borderColor: colors.border,
+                      height: 42,
+                    },
+                  ]}
+                >
+                  <Ionicons name="refresh-outline" size={17} color={colors.text} />
+                  <Text style={[styles.ctaText, { fontSize: 13, color: colors.text }]}>
+                    Replace All
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            <TouchableOpacity
+              onPress={() => setAboutVisible(true)}
+              style={[
+                styles.brandFooter,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+            >
+              <BrandLogo size={26} />
+              <Text style={[styles.brandFooterText, { color: colors.textMuted }]}>
+                GridTrace · 100% Free Offline POWERGRID GIS · Tap for About
+              </Text>
+            </TouchableOpacity>
           </>
         )}
       </ScrollView>
+
+      <PowergridFieldHubModal
+        visible={fieldHubVisible}
+        onClose={() => setFieldHubVisible(false)}
+      />
+
+      <ShiftPermitLogModal
+        visible={permitLogVisible}
+        onClose={() => setPermitLogVisible(false)}
+        lines={lines}
+      />
+
+      <TowerProfileModal
+        visible={Boolean(profileLine)}
+        line={profileLine}
+        onClose={() => setProfileLineId(null)}
+        onLocateTower={(twr) => {
+          setProfileLineId(null);
+          requestMapJump({ type: 'tower', towerId: twr.id, zoom: Math.max(18.5, settings.gpsZoomLevel - 0.5) });
+          router.push('/(tabs)');
+        }}
+      />
 
       <ExportModal
         visible={exportModalVisible}
         onClose={() => setExportModalVisible(false)}
         lines={lines}
         initialFormat={exportInitialFormat}
+      />
+
+      <AboutModal
+        visible={aboutVisible}
+        onClose={() => setAboutVisible(false)}
+        onOpenTour={() => {
+          setAboutVisible(false);
+          setTourVisible(true);
+        }}
+        onOpenGuide={() => {
+          setAboutVisible(false);
+          setHelpVisible(true);
+        }}
+      />
+
+      <WelcomeTourModal
+        visible={tourVisible}
+        onClose={() => setTourVisible(false)}
       />
 
       <HelpGuideModal
@@ -1116,6 +1405,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 14,
     paddingBottom: 10,
+  },
+  headerTitleGroup: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingRight: 8,
   },
   title: {
     fontSize: 22,
@@ -1554,5 +1850,38 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 12,
     marginTop: 8,
+  },
+  brandFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 9,
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+    marginTop: 2,
+    marginBottom: 8,
+  },
+  brandFooterText: {
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 0.2,
+  },
+  tipPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 11,
+    paddingVertical: 9,
+    marginBottom: 10,
+  },
+  tipPillText: {
+    flex: 1,
+    fontSize: 12.5,
+    fontWeight: '600',
+    lineHeight: 17,
   },
 });

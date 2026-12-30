@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
+import { BrandLogo } from '@/src/components/BrandLogo';
 import { useTheme } from '@/src/context/ThemeContext';
 import { searchTowersOffline } from '@/src/db/database';
 import { LatLng, Tower } from '@/src/types/grid';
@@ -247,7 +248,7 @@ export function SearchBar({
         >
           <View style={styles.tipsBody}>
             <View style={styles.tipsHeader}>
-              <Ionicons name="sparkles-outline" size={14} color={colors.primary} />
+              <BrandLogo size={24} radius={7} />
               <Text style={[styles.tipsTitle, { color: colors.text }]}>
                 Quick Search Tips
               </Text>
@@ -472,7 +473,7 @@ const styles = StyleSheet.create({
   tipsHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 8,
   },
   tipsTitle: {
     fontSize: 12.5,

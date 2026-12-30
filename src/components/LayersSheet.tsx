@@ -12,6 +12,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { BrandLogo } from '@/src/components/BrandLogo';
 import { VOLTAGE_FILTERS } from '@/src/constants/theme';
 import { useTheme } from '@/src/context/ThemeContext';
 import { setAllLinesVisibility, updateLineVisibility } from '@/src/db/database';
@@ -130,6 +131,7 @@ export function LayersSheet({
         >
           <View style={[styles.handle, { backgroundColor: colors.border }]} />
           <View style={styles.header}>
+            <BrandLogo size={36} />
             <View style={{ flex: 1 }}>
               <Text style={[styles.title, { color: colors.text }]}>Transmission Layers</Text>
               <Text style={[styles.subtitle, { color: colors.textMuted }]}>

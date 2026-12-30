@@ -14,6 +14,7 @@ import * as Clipboard from 'expo-clipboard';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { BrandLogo } from '@/src/components/BrandLogo';
 import { PATROL_STATUS_LIST, PATROL_STATUS_META } from '@/src/constants/theme';
 import { useTheme } from '@/src/context/ThemeContext';
 import { addPatrolLog, getTowerPatrolLogs } from '@/src/db/database';
@@ -167,7 +168,7 @@ export function TowerSheet({
 
   const kpiItems: { label: string; value: string; icon: keyof typeof Ionicons.glyphMap }[] = [
     {
-      label: 'Chainage',
+      label: 'Distance',
       value: `${tower.cumulativeKm.toFixed(2)} km`,
       icon: 'analytics-outline',
     },
@@ -188,7 +189,7 @@ export function TowerSheet({
   }
   if (typeExtValue) {
     kpiItems.push({
-      label: 'Type/Ext',
+      label: 'Type',
       value: typeExtValue,
       icon: 'construct-outline',
     });
@@ -276,14 +277,17 @@ export function TowerSheet({
                 {tower.lineName || 'POWERGRID Line'}
               </Text>
             </View>
-            <TouchableOpacity
-              onPress={onClose}
-              style={[styles.closeBtn, { backgroundColor: colors.surfaceAlt }]}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              accessibilityLabel="Close tower sheet"
-            >
-              <Ionicons name="close" size={20} color={colors.text} />
-            </TouchableOpacity>
+            <View style={styles.headerActions}>
+              <BrandLogo size={28} radius={8} />
+              <TouchableOpacity
+                onPress={onClose}
+                style={[styles.closeBtn, { backgroundColor: colors.surfaceAlt }]}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessibilityLabel="Close tower sheet"
+              >
+                <Ionicons name="close" size={20} color={colors.text} />
+              </TouchableOpacity>
+            </View>
           </View>
 
           {/* Quick-stats KPI pill strip */}
@@ -388,7 +392,7 @@ export function TowerSheet({
                   <Ionicons name="logo-whatsapp" size={18} color="#16A34A" />
                 </View>
                 <Text style={[styles.tileTitle, { color: colors.text }]} numberOfLines={1}>
-                  Share Info
+                  Share
                 </Text>
                 <Text style={[styles.tileSub, { color: colors.textMuted }]} numberOfLines={1}>
                   WhatsApp
@@ -412,10 +416,10 @@ export function TowerSheet({
                   )}
                 </View>
                 <Text style={[styles.tileTitle, { color: colors.text }]} numberOfLines={1}>
-                  {fetchedElevM !== null ? `${Math.round(fetchedElevM)} m` : 'Get RL'}
+                  {fetchedElevM !== null ? `${Math.round(fetchedElevM)} m` : 'Height RL'}
                 </Text>
                 <Text style={[styles.tileSub, { color: colors.textMuted }]} numberOfLines={1}>
-                  {fetchedElevM !== null ? 'MSL (DEM)' : 'Elevation'}
+                  {fetchedElevM !== null ? 'MSL (DEM)' : 'Check'}
                 </Text>
               </TouchableOpacity>
 
@@ -453,7 +457,7 @@ export function TowerSheet({
                     )}
                   </View>
                   <Text style={[styles.tileTitle, { color: colors.text }]} numberOfLines={1}>
-                    {hasActiveRoute ? 'Clear Route' : 'Road Route'}
+                    {hasActiveRoute ? 'Clear' : 'Road'}
                   </Text>
                   <Text style={[styles.tileSub, { color: colors.textMuted }]} numberOfLines={1}>
                     {hasActiveRoute ? 'Active' : 'Preview'}
@@ -620,6 +624,9 @@ export function TowerSheet({
             {/* Quick Offline Patrol Tagging */}
             <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>
               QUICK OFFLINE PATROL TAG
+            </Text>
+            <Text style={[styles.patrolHelper, { color: colors.textSecondary }]}>
+              Tap a status below, add a short note, and save offline.
             </Text>
             <View
               style={[
@@ -878,13 +885,18 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginTop: 1,
   },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 2,
+  },
   closeBtn: {
     width: 34,
     height: 34,
     borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 2,
   },
   kpiScroll: {
     flexGrow: 0,
@@ -1108,6 +1120,12 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 13,
     fontWeight: '600',
+  },
+  patrolHelper: {
+    fontSize: 12,
+    lineHeight: 17,
+    marginTop: -3,
+    marginBottom: 8,
   },
   patrolBox: {
     borderRadius: 13,

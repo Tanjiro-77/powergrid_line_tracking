@@ -4,7 +4,9 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { GridAlertHost } from '@/src/components/GridAlert';
+import { GridToastHost } from '@/src/components/GridToast';
 import { GridProvider, useGrid } from '@/src/context/GridContext';
+import { SettingsProvider } from '@/src/context/SettingsContext';
 import { ThemeProvider, useTheme } from '@/src/context/ThemeContext';
 
 const GRIDTRACE_LOGO = require('../assets/icon.png');
@@ -52,10 +54,13 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <ThemeProvider>
-        <GridProvider>
-          <RootNavigator />
-          <GridAlertHost />
-        </GridProvider>
+        <SettingsProvider>
+          <GridProvider>
+            <RootNavigator />
+            <GridAlertHost />
+            <GridToastHost />
+          </GridProvider>
+        </SettingsProvider>
       </ThemeProvider>
     </SafeAreaProvider>
   );

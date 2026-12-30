@@ -27,6 +27,7 @@ export function getFreeMapStyle(mapType: MapLayerType, isDark: boolean): any {
             id: 'esri-imagery-layer',
             type: 'raster',
             source: 'esriImagery',
+            paint: { 'raster-fade-duration': 0 },
           },
         ],
       };
@@ -46,14 +47,6 @@ export function getFreeMapStyle(mapType: MapLayerType, isDark: boolean): any {
             maxzoom: 19,
             attribution: '© Esri, Maxar, Earthstar Geographics',
           },
-          esriRoads: {
-            type: 'raster',
-            tiles: [
-              'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',
-            ],
-            tileSize: 256,
-            maxzoom: 19,
-          },
           esriLabels: {
             type: 'raster',
             tiles: [
@@ -64,18 +57,17 @@ export function getFreeMapStyle(mapType: MapLayerType, isDark: boolean): any {
           },
         },
         layers: [
-          { id: 'esri-imagery-layer', type: 'raster', source: 'esriImagery' },
           {
-            id: 'esri-roads-layer',
+            id: 'esri-imagery-layer',
             type: 'raster',
-            source: 'esriRoads',
-            paint: { 'raster-opacity': 0.85 },
+            source: 'esriImagery',
+            paint: { 'raster-fade-duration': 0 },
           },
           {
             id: 'esri-labels-layer',
             type: 'raster',
             source: 'esriLabels',
-            paint: { 'raster-opacity': 0.95 },
+            paint: { 'raster-opacity': 0.95, 'raster-fade-duration': 0 },
           },
         ],
       };
@@ -99,6 +91,7 @@ export function getFreeMapStyle(mapType: MapLayerType, isDark: boolean): any {
             id: 'topo-layer',
             type: 'raster',
             source: 'topo',
+            paint: { 'raster-fade-duration': 0 },
           },
         ],
       };
@@ -107,19 +100,25 @@ export function getFreeMapStyle(mapType: MapLayerType, isDark: boolean): any {
     default:
       return {
         version: 8,
-        name: isDark ? 'Carto Dark Matter' : 'OpenStreetMap',
+        name: isDark ? 'Carto Dark Matter' : 'Carto Voyager Streets',
         glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf',
         sources: {
           streets: {
             type: 'raster',
             tiles: isDark
-              ? ['https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png']
-              : ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+              ? [
+                  'https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png',
+                  'https://b.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png',
+                  'https://c.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png',
+                ]
+              : [
+                  'https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
+                  'https://b.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
+                  'https://c.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
+                ],
             tileSize: 256,
             maxzoom: 19,
-            attribution: isDark
-              ? '© CARTO · © OpenStreetMap contributors'
-              : '© OpenStreetMap contributors',
+            attribution: '© CARTO · © OpenStreetMap contributors',
           },
         },
         layers: [
@@ -127,6 +126,7 @@ export function getFreeMapStyle(mapType: MapLayerType, isDark: boolean): any {
             id: 'streets-layer',
             type: 'raster',
             source: 'streets',
+            paint: { 'raster-fade-duration': 0 },
           },
         ],
       };

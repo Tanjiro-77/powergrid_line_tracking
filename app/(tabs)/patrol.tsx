@@ -15,9 +15,11 @@ import { router, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { BrandLogo } from '@/src/components/BrandLogo';
 import { HelpGuideModal } from '@/src/components/HelpGuideModal';
 import { PATROL_STATUS_LIST, PATROL_STATUS_META } from '@/src/constants/theme';
 import { useGrid } from '@/src/context/GridContext';
+import { useSettings } from '@/src/context/SettingsContext';
 import { useTheme } from '@/src/context/ThemeContext';
 import {
   addPatrolLog,
@@ -34,6 +36,7 @@ import { buildGoogleMapsLink } from '@/src/utils/navigation';
 
 export default function PatrolScreen() {
   const { colors } = useTheme();
+  const { settings } = useSettings();
   const { lines, requestMapJump } = useGrid();
 
   const [allLogs, setAllLogs] = useState<PatrolLog[]>([]);
@@ -219,13 +222,16 @@ export default function PatrolScreen() {
       style={[styles.root, { backgroundColor: colors.bg }]}
     >
       <View style={styles.header}>
-        <View style={{ flex: 1 }}>
-          <Text style={[styles.title, { color: colors.text }]}>Patrol Logs</Text>
-          <Text style={[styles.subtitle, { color: colors.textMuted }]}>
-            {hasActiveFilter
-              ? `Showing ${filteredLogs.length} of ${stats.total} records`
-              : `${stats.total} local field ${stats.total === 1 ? 'record' : 'records'}`}
-          </Text>
+        <View style={styles.headerTitleGroup}>
+          <BrandLogo size={38} />
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.title, { color: colors.text }]}>Patrol Logs</Text>
+            <Text style={[styles.subtitle, { color: colors.textMuted }]}>
+              {hasActiveFilter
+                ? `Showing ${filteredLogs.length} of ${stats.total} records`
+                : `${stats.total} local field ${stats.total === 1 ? 'record' : 'records'}`}
+            </Text>
+          </View>
         </View>
         <View style={styles.headerActions}>
           <TouchableOpacity
@@ -376,6 +382,11 @@ export default function PatrolScreen() {
             </TouchableOpacity>
           )}
         </View>
+        {settings.keepScreenSimple && (
+          <Text style={[styles.helperHint, { color: colors.textMuted }]}>
+            Tap + Add Log to record any issue (Tree, Tripping, OK, etc.) for a tower.
+          </Text>
+        )}
       </View>
 
       {/* Status filters + clear button */}
@@ -505,13 +516,7 @@ export default function PatrolScreen() {
               { backgroundColor: colors.surface, borderColor: colors.border },
             ]}
           >
-            <View style={[styles.emptyIconWrap, { backgroundColor: colors.surfaceAlt }]}>
-              <Ionicons
-                name={hasActiveFilter ? 'search-outline' : 'clipboard-outline'}
-                size={30}
-                color={colors.textMuted}
-              />
-            </View>
+            <BrandLogo size={44} halo style={{ marginBottom: 4 }} />
             <Text style={[styles.emptyTitle, { color: colors.text }]}>
               {hasActiveFilter ? 'No Matching Logs' : 'No Patrol Logs Yet'}
             </Text>
@@ -866,6 +871,7 @@ const styles = StyleSheet.create({
     paddingBottom: 10,
     gap: 8,
   },
+  headerTitleGroup: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
   headerActions: { flexDirection: 'row', gap: 6 },
   title: { fontSize: 22, fontWeight: '900' },
   subtitle: { fontSize: 12.5, fontWeight: '600', marginTop: 2 },
@@ -932,6 +938,12 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
     fontWeight: '600',
     paddingVertical: 0,
+  },
+  helperHint: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    marginTop: 6,
+    paddingHorizontal: 2,
   },
   filterScroll: { maxHeight: 46 },
   filterRow: { paddingHorizontal: 16, gap: 7, alignItems: 'center', paddingBottom: 6 },
@@ -1044,14 +1056,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 9,
     marginTop: 20,
-  },
-  emptyIconWrap: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 2,
   },
   emptyTitle: { fontSize: 17, fontWeight: '800' },
   emptySub: { fontSize: 13, textAlign: 'center', lineHeight: 19 },

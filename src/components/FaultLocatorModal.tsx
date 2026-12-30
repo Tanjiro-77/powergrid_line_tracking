@@ -13,6 +13,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { BrandLogo } from '@/src/components/BrandLogo';
 import { useTheme } from '@/src/context/ThemeContext';
 import { getTowersForLine } from '@/src/db/database';
 import { FaultEstimate, TransmissionLine } from '@/src/types/grid';
@@ -120,14 +121,17 @@ export function FaultLocatorModal({
                 Pinpoint nearest tower span from relay distance
               </Text>
             </View>
-            <TouchableOpacity
-              onPress={onClose}
-              style={[styles.closeBtn, { backgroundColor: colors.surfaceAlt }]}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              accessibilityLabel="Close fault locator"
-            >
-              <Ionicons name="close" size={20} color={colors.text} />
-            </TouchableOpacity>
+            <View style={styles.headerActions}>
+              <BrandLogo size={30} />
+              <TouchableOpacity
+                onPress={onClose}
+                style={[styles.closeBtn, { backgroundColor: colors.surfaceAlt }]}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessibilityLabel="Close fault locator"
+              >
+                <Ionicons name="close" size={20} color={colors.text} />
+              </TouchableOpacity>
+            </View>
           </View>
 
           <ScrollView
@@ -317,6 +321,9 @@ export function FaultLocatorModal({
                     )}
                   </TouchableOpacity>
                 </View>
+                <Text style={[styles.exampleHint, { color: colors.textSecondary }]}>
+                  Example: If relay shows 2.45 km from End-A, type 2.45 and tap Locate Span.
+                </Text>
 
                 {result && (
                   <View
@@ -555,6 +562,11 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     marginTop: 1,
   },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   closeBtn: {
     width: 34,
     height: 34,
@@ -663,6 +675,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     height: 50,
     borderRadius: 12,
+  },
+  exampleHint: {
+    fontSize: 12,
+    lineHeight: 17,
+    marginTop: 7,
   },
   calcBtnText: {
     color: '#FFFFFF',

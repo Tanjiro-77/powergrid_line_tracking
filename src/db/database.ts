@@ -1618,3 +1618,363 @@ export async function sortLineTowersNaturally(lineId: string): Promise<void> {
   });
   await recomputeLineGeometryAndChainage(lineId);
 }
+
+export interface RestoreBackupCounts {
+  linesRestored: number;
+  towersRestored: number;
+  patrolRestored: number;
+  placesRestored: number;
+  earthRestored: number;
+}
+
+/**
+ * Restore a GridTrace full JSON backup exported via `exportFullBackupJson`.
+ * In `'replace'` mode, clears all existing records first inside the transaction.
+ * Calls `recomputeLineGeometryAndChainage` for every restored line so corridor
+ * polylines, spans, chainage, and bounds render immediately on the map.
+ */
+export async function restoreFullBackupJson(
+  payload: any,
+  mode: 'merge' | 'replace'
+): Promise<RestoreBackupCounts> {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    throw new Error('Invalid backup file: expected a GridTrace JSON backup object.');
+  }
+  if (!Array.isArray(payload.lines)) {
+    throw new Error('Invalid backup file: missing "lines" array.');
+  }
+
+  const db = await getDb();
+  const now = Date.now();
+  const linesInput: any[] = payload.lines;
+  const towersByLine: Record<string, any[]> =
+    payload.towersByLine &&
+    typeof payload.towersByLine === 'object' &&
+    !Array.isArray(payload.towersByLine)
+      ? payload.towersByLine
+      : {};
+  const patrolInput: any[] = Array.isArray(payload.patrolLogs) ? payload.patrolLogs : [];
+  const placesInput: any[] = Array.isArray(payload.savedPlaces) ? payload.savedPlaces : [];
+  const earthInput: any[] = Array.isArray(payload.earthReadings) ? payload.earthReadings : [];
+
+  let linesRestored = 0;
+  let towersRestored = 0;
+  let patrolRestored = 0;
+  let placesRestored = 0;
+  let earthRestored = 0;
+  const restoredLineIds: string[] = [];
+
+  await db.withTransactionAsync(async () => {
+    if (mode === 'replace') {
+      await db.runAsync(`DELETE FROM towers`);
+      await db.runAsync(`DELETE FROM polylines`);
+      await db.runAsync(`DELETE FROM polygons`);
+      await db.runAsync(`DELETE FROM lines`);
+      await db.runAsync(`DELETE FROM patrol_logs`);
+      await db.runAsync(`DELETE FROM saved_places`);
+      await db.runAsync(`DELETE FROM earth_readings`);
+    }
+
+    const lineStmt = await db.prepareAsync(`
+      INSERT OR REPLACE INTO lines (
+        id, name, file_name, voltage_class, voltage_label, circuit_type,
+        color, source_color, visible, is_sample, end_a_name, end_b_name,
+        total_length_km, tower_count, polyline_count, polygon_count,
+        used_fallback_polyline, min_lat, max_lat, min_lng, max_lng,
+        imported_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    try {
+      for (let i = 0; i < linesInput.length; i++) {
+        const l = linesInput[i];
+        if (!l || typeof l !== 'object') continue;
+        const lineId =
+          typeof l.id === 'string' && l.id.trim()
+            ? l.id.trim()
+            : `line_rst_${now.toString(36)}_${i}`;
+        const vClass: VoltageClass =
+          l.voltageClass === 'HVDC' ||
+          l.voltageClass === '765kV' ||
+          l.voltageClass === '400kV' ||
+          l.voltageClass === '220kV' ||
+          l.voltageClass === '132kV' ||
+          l.voltageClass === 'OTHER'
+            ? l.voltageClass
+            : 'OTHER';
+        const lineName =
+          typeof l.name === 'string' && l.name.trim()
+            ? l.name.trim()
+            : `Restored Line ${i + 1}`;
+        const fileName =
+          typeof l.fileName === 'string' && l.fileName.trim()
+            ? l.fileName.trim()
+            : `${lineName.replace(/[^a-zA-Z0-9_-]+/g, '_')}.kml`;
+        const color =
+          typeof l.color === 'string' && l.color.trim()
+            ? l.color.trim()
+            : pickVoltageColor(vClass, i);
+        const bounds = l.bounds && typeof l.bounds === 'object' ? l.bounds : null;
+        const importedAt =
+          typeof l.importedAt === 'number' && Number.isFinite(l.importedAt) ? l.importedAt : now;
+        const updatedAt =
+          typeof l.updatedAt === 'number' && Number.isFinite(l.updatedAt) ? l.updatedAt : now;
+
+        await lineStmt.executeAsync([
+          lineId,
+          lineName,
+          fileName,
+          vClass,
+          typeof l.voltageLabel === 'string' && l.voltageLabel.trim()
+            ? l.voltageLabel.trim()
+            : vClass,
+          typeof l.circuitType === 'string' && l.circuitType.trim()
+            ? l.circuitType.trim()
+            : 'UNKNOWN',
+          color,
+          typeof l.sourceColor === 'string' ? l.sourceColor : null,
+          l.visible === false || l.visible === 0 ? 0 : 1,
+          l.isSample === true || l.isSample === 1 ? 1 : 0,
+          typeof l.endAName === 'string' && l.endAName.trim() ? l.endAName.trim() : 'End-A S/S',
+          typeof l.endBName === 'string' && l.endBName.trim() ? l.endBName.trim() : 'End-B S/S',
+          typeof l.totalLengthKm === 'number' && Number.isFinite(l.totalLengthKm)
+            ? l.totalLengthKm
+            : 0,
+          typeof l.towerCount === 'number' && Number.isFinite(l.towerCount) ? l.towerCount : 0,
+          typeof l.polylineCount === 'number' && Number.isFinite(l.polylineCount)
+            ? l.polylineCount
+            : 0,
+          typeof l.polygonCount === 'number' && Number.isFinite(l.polygonCount)
+            ? l.polygonCount
+            : 0,
+          1, // Force fallback survey polyline generation so corridors render immediately
+          typeof bounds?.minLat === 'number' && Number.isFinite(bounds.minLat)
+            ? bounds.minLat
+            : null,
+          typeof bounds?.maxLat === 'number' && Number.isFinite(bounds.maxLat)
+            ? bounds.maxLat
+            : null,
+          typeof bounds?.minLng === 'number' && Number.isFinite(bounds.minLng)
+            ? bounds.minLng
+            : null,
+          typeof bounds?.maxLng === 'number' && Number.isFinite(bounds.maxLng)
+            ? bounds.maxLng
+            : null,
+          importedAt,
+          updatedAt,
+        ]);
+        restoredLineIds.push(lineId);
+        linesRestored++;
+      }
+    } finally {
+      await lineStmt.finalizeAsync();
+    }
+
+    const validLineSet = new Set(restoredLineIds);
+    const towerStmt = await db.prepareAsync(`
+      INSERT OR REPLACE INTO towers (
+        id, line_id, seq_index, name, loc_no, loc_normalized, name_lower,
+        folder, category, latitude, longitude, elevation_m,
+        tower_type, extension, span_prev_m, span_next_m, cumulative_km,
+        deviation_angle, foundation_type, crossings, substation_end,
+        description_clean, attributes_json
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    try {
+      for (const [keyLineId, list] of Object.entries(towersByLine)) {
+        if (!Array.isArray(list)) continue;
+        for (let idx = 0; idx < list.length; idx++) {
+          const t = list[idx];
+          if (!t || typeof t !== 'object') continue;
+          const targetLineId =
+            typeof t.lineId === 'string' && validLineSet.has(t.lineId)
+              ? t.lineId
+              : validLineSet.has(keyLineId)
+                ? keyLineId
+                : null;
+          if (!targetLineId) continue;
+          const lat = Number(t.latitude);
+          const lng = Number(t.longitude);
+          if (
+            !Number.isFinite(lat) ||
+            !Number.isFinite(lng) ||
+            lat < -90 ||
+            lat > 90 ||
+            lng < -180 ||
+            lng > 180
+          ) {
+            continue;
+          }
+          const locNo = typeof t.locNo === 'string' ? t.locNo : '';
+          const name =
+            typeof t.name === 'string' && t.name.trim()
+              ? t.name.trim()
+              : `Loc ${locNo || idx + 1}`;
+          const towerId =
+            typeof t.id === 'string' && t.id.trim()
+              ? t.id.trim()
+              : `${targetLineId}_rst_${idx}_${now.toString(36)}`;
+          const attrs = Array.isArray(t.attributes) ? t.attributes : [];
+
+          await towerStmt.executeAsync([
+            towerId,
+            targetLineId,
+            typeof t.seqIndex === 'number' && Number.isFinite(t.seqIndex) ? t.seqIndex : idx,
+            name,
+            locNo,
+            typeof t.locNormalized === 'string' && t.locNormalized
+              ? t.locNormalized
+              : normalizeTowerKey(locNo || name),
+            `${name} ${locNo}`.toLowerCase(),
+            typeof t.folder === 'string' ? t.folder : '',
+            t.category === 'substation' ||
+            t.category === 'crossing' ||
+            t.category === 'angle_point'
+              ? t.category
+              : 'tower',
+            lat,
+            lng,
+            typeof t.elevationM === 'number' && Number.isFinite(t.elevationM)
+              ? t.elevationM
+              : null,
+            typeof t.towerType === 'string' ? t.towerType : '',
+            typeof t.extension === 'string' ? t.extension : '',
+            typeof t.spanPrevM === 'number' && Number.isFinite(t.spanPrevM) ? t.spanPrevM : null,
+            typeof t.spanNextM === 'number' && Number.isFinite(t.spanNextM) ? t.spanNextM : null,
+            typeof t.cumulativeKm === 'number' && Number.isFinite(t.cumulativeKm)
+              ? t.cumulativeKm
+              : 0,
+            typeof t.deviationAngle === 'string' ? t.deviationAngle : '',
+            typeof t.foundationType === 'string' ? t.foundationType : '',
+            typeof t.crossings === 'string' ? t.crossings : '',
+            typeof t.substationEnd === 'string' ? t.substationEnd : '',
+            typeof t.descriptionClean === 'string' ? t.descriptionClean : '',
+            JSON.stringify(attrs),
+          ]);
+          towersRestored++;
+        }
+      }
+    } finally {
+      await towerStmt.finalizeAsync();
+    }
+
+    const patrolStmt = await db.prepareAsync(`
+      INSERT OR REPLACE INTO patrol_logs (
+        id, tower_id, line_id, line_name, tower_loc_no, voltage_label,
+        latitude, longitude, cumulative_km, status, remark, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    try {
+      for (let i = 0; i < patrolInput.length; i++) {
+        const p = patrolInput[i];
+        if (!p || typeof p !== 'object') continue;
+        const lat = Number(p.latitude);
+        const lng = Number(p.longitude);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+        const id =
+          typeof p.id === 'string' && p.id.trim()
+            ? p.id.trim()
+            : `ptl_rst_${now.toString(36)}_${i}`;
+        await patrolStmt.executeAsync([
+          id,
+          typeof p.towerId === 'string' ? p.towerId : '',
+          typeof p.lineId === 'string' ? p.lineId : '',
+          typeof p.lineName === 'string' ? p.lineName : 'EHV Line',
+          typeof p.towerLocNo === 'string' ? p.towerLocNo : '',
+          typeof p.voltageLabel === 'string' ? p.voltageLabel : '',
+          lat,
+          lng,
+          typeof p.cumulativeKm === 'number' && Number.isFinite(p.cumulativeKm)
+            ? p.cumulativeKm
+            : 0,
+          typeof p.status === 'string' && p.status.trim() ? p.status.trim() : 'OK',
+          typeof p.remark === 'string' ? p.remark : '',
+          typeof p.createdAt === 'number' && Number.isFinite(p.createdAt) ? p.createdAt : now,
+        ]);
+        patrolRestored++;
+      }
+    } finally {
+      await patrolStmt.finalizeAsync();
+    }
+
+    const placeStmt = await db.prepareAsync(`
+      INSERT OR REPLACE INTO saved_places (
+        id, name, category, note, latitude, longitude, elevation_m, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    try {
+      for (let i = 0; i < placesInput.length; i++) {
+        const pl = placesInput[i];
+        if (!pl || typeof pl !== 'object') continue;
+        const lat = Number(pl.latitude);
+        const lng = Number(pl.longitude);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+        const id =
+          typeof pl.id === 'string' && pl.id.trim()
+            ? pl.id.trim()
+            : `plc_rst_${now.toString(36)}_${i}`;
+        await placeStmt.executeAsync([
+          id,
+          typeof pl.name === 'string' && pl.name.trim()
+            ? pl.name.trim()
+            : `Saved Place ${i + 1}`,
+          typeof pl.category === 'string' && pl.category.trim() ? pl.category.trim() : 'Custom',
+          typeof pl.note === 'string' ? pl.note : '',
+          lat,
+          lng,
+          typeof pl.elevationM === 'number' && Number.isFinite(pl.elevationM)
+            ? pl.elevationM
+            : null,
+          typeof pl.createdAt === 'number' && Number.isFinite(pl.createdAt) ? pl.createdAt : now,
+        ]);
+        placesRestored++;
+      }
+    } finally {
+      await placeStmt.finalizeAsync();
+    }
+
+    const earthStmt = await db.prepareAsync(`
+      INSERT OR REPLACE INTO earth_readings (
+        id, line_name, loc_no, resistance_ohm, soil_condition, remark, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?)
+    `);
+    try {
+      for (let i = 0; i < earthInput.length; i++) {
+        const er = earthInput[i];
+        if (!er || typeof er !== 'object') continue;
+        const resistanceOhm = Number(er.resistanceOhm);
+        if (!Number.isFinite(resistanceOhm)) continue;
+        const id =
+          typeof er.id === 'string' && er.id.trim()
+            ? er.id.trim()
+            : `er_rst_${now.toString(36)}_${i}`;
+        await earthStmt.executeAsync([
+          id,
+          typeof er.lineName === 'string' ? er.lineName : '',
+          typeof er.locNo === 'string' ? er.locNo : '',
+          resistanceOhm,
+          typeof er.soilCondition === 'string' && er.soilCondition.trim()
+            ? er.soilCondition.trim()
+            : 'Dry',
+          typeof er.remark === 'string' ? er.remark : '',
+          typeof er.createdAt === 'number' && Number.isFinite(er.createdAt) ? er.createdAt : now,
+        ]);
+        earthRestored++;
+      }
+    } finally {
+      await earthStmt.finalizeAsync();
+    }
+  });
+
+  // Regenerate fallback survey polylines, spans, chainage, and bounds outside the transaction
+  for (const lineId of restoredLineIds) {
+    await recomputeLineGeometryAndChainage(lineId);
+  }
+
+  return {
+    linesRestored,
+    towersRestored,
+    patrolRestored,
+    placesRestored,
+    earthRestored,
+  };
+}

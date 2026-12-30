@@ -58,11 +58,12 @@ export default function TabsLayout() {
         },
         tabBarItemStyle: {
           paddingVertical: 1,
+          paddingHorizontal: 0,
         },
         tabBarLabelStyle: {
-          fontSize: 11.5,
+          fontSize: 11,
           fontWeight: '700',
-          letterSpacing: 0.2,
+          letterSpacing: 0.1,
           marginTop: 2,
         },
       }}
@@ -127,6 +128,21 @@ export default function TabsLayout() {
           ),
         }}
       />
+      <Tabs.Screen
+        name="settings"
+        options={{
+          title: 'Settings',
+          tabBarIcon: ({ color, size, focused }) => (
+            <TabBarPillIcon
+              name={focused ? 'settings' : 'settings-outline'}
+              size={size}
+              color={typeof color === 'string' ? color : colors.textMuted}
+              focused={focused}
+              activeBg={colors.infoSoft}
+            />
+          ),
+        }}
+      />
     </Tabs>
   );
 }
@@ -136,8 +152,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 14,
-    paddingHorizontal: 14,
+    paddingHorizontal: 10,
     paddingVertical: 4,
-    minWidth: 48,
+    minWidth: 42,
   },
 });

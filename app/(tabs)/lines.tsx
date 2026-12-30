@@ -16,13 +16,16 @@ import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { BrandLogo } from '@/src/components/BrandLogo';
 import { ExportModal } from '@/src/components/ExportModal';
 import { HelpGuideModal } from '@/src/components/HelpGuideModal';
 import { ImportReportModal } from '@/src/components/ImportReportModal';
+import { LineAnalyticsModal } from '@/src/components/LineAnalyticsModal';
 import { SurveyModal } from '@/src/components/SurveyModal';
 import { TowerManagerModal } from '@/src/components/TowerManagerModal';
 import { PICKER_COLORS } from '@/src/constants/theme';
 import { useGrid } from '@/src/context/GridContext';
+import { useSettings } from '@/src/context/SettingsContext';
 import { useTheme } from '@/src/context/ThemeContext';
 import {
   deleteLine,
@@ -58,6 +61,7 @@ const CIRCUIT_OPTIONS: CircuitType[] = ['S/C', 'D/C', 'M/C', 'LILO', 'HVDC', 'UN
 
 export default function LinesScreen() {
   const { colors } = useTheme();
+  const { settings } = useSettings();
   const {
     lines,
     refreshLines,
@@ -96,6 +100,8 @@ export default function LinesScreen() {
   const [exportLineIds, setExportLineIds] = useState<string[] | undefined>(undefined);
   const [exportVisible, setExportVisible] = useState(false);
   const [helpVisible, setHelpVisible] = useState(false);
+  const [analyticsLineId, setAnalyticsLineId] = useState<string | null>(null);
+  const analyticsLine = lines.find((l) => l.id === analyticsLineId) || null;
 
   const managerLine = lines.find((l) => l.id === managerLineId) || null;
   const totalTowers = useMemo(() => lines.reduce((s, l) => s + l.towerCount, 0), [lines]);
@@ -296,6 +302,7 @@ export default function LinesScreen() {
       style={[styles.root, { backgroundColor: colors.bg }]}
     >
       <View style={styles.header}>
+        <BrandLogo size={38} />
         <View style={{ flex: 1 }}>
           <Text style={[styles.title, { color: colors.text }]}>Transmission Lines</Text>
           <Text style={[styles.subtitle, { color: colors.textMuted }]}>
@@ -426,7 +433,7 @@ export default function LinesScreen() {
               Import .KML / .KMZ Files (15+)
             </Text>
             <Text style={[styles.importBtnSub, { color: 'rgba(255,255,255,0.85)' }]}>
-              Pick one or many Google Earth files offline
+              Supports .KML, .KMZ, .GeoJSON &amp; .GPX offline
             </Text>
           </View>
         </TouchableOpacity>
@@ -472,6 +479,24 @@ export default function LinesScreen() {
             <Text style={[styles.sampleBtnText, { color: colors.text }]}>Samples</Text>
           </TouchableOpacity>
         </View>
+
+        {settings.keepScreenSimple && (
+          <View
+            style={[
+              styles.stepHintPill,
+              { backgroundColor: colors.infoSoft, borderColor: colors.border },
+            ]}
+          >
+            <Text
+              style={[styles.stepHintText, { color: colors.textSecondary }]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.8}
+            >
+              1. Import file  •  2. Tap Towers to edit  •  3. Tap Export for Google Earth
+            </Text>
+          </View>
+        )}
       </View>
 
       {/* Search / Voltage Quick Filter Bar */}
@@ -677,9 +702,7 @@ export default function LinesScreen() {
                 { backgroundColor: colors.surface, borderColor: colors.border },
               ]}
             >
-              <View style={[styles.qsIconWrap, { backgroundColor: colors.infoSoft }]}>
-                <Ionicons name="sparkles-outline" size={24} color={colors.primary} />
-              </View>
+              <BrandLogo size={48} halo style={styles.qsLogo} />
               <Text style={[styles.qsTitle, { color: colors.text }]}>
                 Quick Start · 3 Simple Steps
               </Text>
@@ -803,7 +826,7 @@ export default function LinesScreen() {
                       {item.usedFallbackPolyline && (
                         <View style={[styles.sampleTag, { backgroundColor: colors.infoSoft }]}>
                           <Text style={[styles.sampleTagText, { color: colors.info }]}>
-                            SEQ PATH
+                            AUTO PATH
                           </Text>
                         </View>
                       )}
@@ -931,6 +954,24 @@ export default function LinesScreen() {
                       </Text>
                     </TouchableOpacity>
                     <TouchableOpacity
+                      onPress={() => setAnalyticsLineId(item.id)}
+                      style={styles.cardAction}
+                    >
+                      <View
+                        style={[styles.actionPill, { backgroundColor: colors.infoSoft }]}
+                      >
+                        <Ionicons name="stats-chart-outline" size={16} color={colors.info} />
+                      </View>
+                      <Text
+                        style={[styles.cardActionText, { color: colors.info }]}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.82}
+                      >
+                        Stats
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
                       onPress={() => handleDeleteLine(item)}
                       style={styles.cardAction}
                     >
@@ -972,6 +1013,7 @@ export default function LinesScreen() {
           >
             <View style={styles.modalHeader}>
               <View style={[styles.modalColorBar, { backgroundColor: previewColor }]} />
+              <BrandLogo size={30} />
               <View style={{ flex: 1 }}>
                 <Text style={[styles.modalTitle, { color: colors.text }]}>
                   Customize Line Details
@@ -1274,6 +1316,17 @@ export default function LinesScreen() {
         preselectedLineIds={exportLineIds}
       />
 
+      <LineAnalyticsModal
+        visible={Boolean(analyticsLine)}
+        line={analyticsLine}
+        onClose={() => setAnalyticsLineId(null)}
+        onLocateTower={(twr) => {
+          setAnalyticsLineId(null);
+          requestMapJump({ type: 'tower', towerId: twr.id, zoom: 17 });
+          router.push('/(tabs)');
+        }}
+      />
+
       <HelpGuideModal
         visible={helpVisible}
         onClose={() => setHelpVisible(false)}
@@ -1370,6 +1423,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
   sampleBtnText: { fontSize: 12, fontWeight: '800' },
+  stepHintPill: {
+    borderRadius: 10,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    alignItems: 'center',
+  },
+  stepHintText: {
+    fontSize: 11,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
   filterSection: {
     paddingHorizontal: 16,
     marginTop: 9,
@@ -1468,25 +1533,25 @@ const styles = StyleSheet.create({
   btnRow: {
     flexDirection: 'row',
     borderTopWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 5,
+    paddingHorizontal: 4,
     paddingVertical: 8,
-    gap: 3,
+    gap: 2,
   },
   cardAction: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 4,
-    paddingHorizontal: 2,
+    gap: 3,
+    paddingHorizontal: 1,
   },
   actionPill: {
-    width: 34,
-    height: 30,
-    borderRadius: 15,
+    width: 30,
+    height: 28,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  cardActionText: { fontSize: 10, fontWeight: '800' },
+  cardActionText: { fontSize: 9.5, fontWeight: '800' },
   emptyCard: {
     borderWidth: 1,
     borderStyle: 'dashed',
@@ -1515,13 +1580,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: 6,
   },
-  qsIconWrap: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 8,
+  qsLogo: {
+    marginBottom: 10,
   },
   qsTitle: { fontSize: 17, fontWeight: '900' },
   qsSubtitle: { fontSize: 12.5, fontWeight: '600', marginTop: 2, marginBottom: 14 },

@@ -15,8 +15,11 @@ import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AboutModal } from '@/src/components/AboutModal';
+import { BrandLogo } from '@/src/components/BrandLogo';
 import { ExportModal } from '@/src/components/ExportModal';
 import { FaultLocatorModal } from '@/src/components/FaultLocatorModal';
+import { showGridToast } from '@/src/components/GridToast';
 import { HelpGuideModal } from '@/src/components/HelpGuideModal';
 import { LayersSheet } from '@/src/components/LayersSheet';
 import { PlacesModal } from '@/src/components/PlacesModal';
@@ -28,7 +31,12 @@ import {
   MapViewHandle,
   TransmissionMap,
 } from '@/src/components/TransmissionMap';
+import {
+  hasSeenWelcomeTour,
+  WelcomeTourModal,
+} from '@/src/components/WelcomeTourModal';
 import { useGrid } from '@/src/context/GridContext';
+import { useSettings } from '@/src/context/SettingsContext';
 import { useTheme } from '@/src/context/ThemeContext';
 import {
   deleteTowerById,
@@ -79,6 +87,7 @@ const MAP_TYPES: { key: MapLayerType; label: string; icon: keyof typeof Ionicons
 
 export default function MapScreen() {
   const { colors, cycleMode, mode } = useTheme();
+  const { settings } = useSettings();
   const {
     lines,
     dataVersion,
@@ -101,7 +110,7 @@ export default function MapScreen() {
     bearing: 0,
   });
 
-  const [mapType, setMapType] = useState<MapLayerType>('HYBRID');
+  const [mapType, setMapType] = useState<MapLayerType>(settings.defaultMapType);
   const [locationGranted, setLocationGranted] = useState(false);
   const [userLocation, setUserLocation] = useState<LatLng | null>(null);
   const [locating, setLocating] = useState(false);
@@ -125,17 +134,22 @@ export default function MapScreen() {
 
   const [cameraTelemetry, setCameraTelemetry] = useState({ zoom: DEFAULT_ZOOM, tilt: 0, bearing: 0 });
   const [centerCoord, setCenterCoord] = useState<LatLng>(DEFAULT_CENTER);
-  const [hintText, setHintText] = useState<string | null>(null);
   const [isTilted, setIsTilted] = useState(false);
 
-  // Google Earth-style tools & Help state
+  // Google Earth-style tools, Tour, About & Help state
   const [mapMenuOpen, setMapMenuOpen] = useState(false);
   const [toolsSheetVisible, setToolsSheetVisible] = useState(false);
   const [helpVisible, setHelpVisible] = useState(false);
   const [exportVisible, setExportVisible] = useState(false);
+  const [tourVisible, setTourVisible] = useState(false);
+  const [aboutVisible, setAboutVisible] = useState(false);
+  const lastLoadedCamRef = useRef<{ lat: number; lng: number; zoom: number } | null>(null);
+  const showCrosshairRef = useRef(false);
+  const appliedCrosshairDefaultRef = useRef(false);
+  const placesVisibleRef = useRef(false);
   const [measureActive, setMeasureActive] = useState(false);
   const [measurePoints, setMeasurePoints] = useState<LatLng[]>([]);
-  const [showCrosshair, setShowCrosshair] = useState(false);
+  const [showCrosshair, setShowCrosshair] = useState(settings.showCrosshairDefault);
   const [crosshairElev, setCrosshairElev] = useState<number | null>(null);
   const [elevLoading, setElevLoading] = useState(false);
   const [placesVisible, setPlacesVisible] = useState(false);
@@ -160,11 +174,36 @@ export default function MapScreen() {
     loadPlaces();
   }, [loadPlaces]);
 
+  useEffect(() => {
+    showCrosshairRef.current = showCrosshair;
+  }, [showCrosshair]);
+
+  useEffect(() => {
+    setMapType(settings.defaultMapType);
+  }, [settings.defaultMapType]);
+
+  useEffect(() => {
+    if (settings.showCrosshairDefault && !appliedCrosshairDefaultRef.current) {
+      appliedCrosshairDefaultRef.current = true;
+      setShowCrosshair(true);
+    }
+  }, [settings.showCrosshairDefault]);
+
+  useEffect(() => {
+    placesVisibleRef.current = placesVisible;
+  }, [placesVisible]);
+
+  // Show the 4-slide Welcome Tour once on first launch
+  useEffect(() => {
+    hasSeenWelcomeTour()
+      .then((seen) => {
+        if (!seen) setTourVisible(true);
+      })
+      .catch(() => {});
+  }, []);
+
   const showToastHint = useCallback((msg: string) => {
-    setHintText(msg);
-    setTimeout(() => {
-      setHintText((cur) => (cur === msg ? null : cur));
-    }, 3200);
+    showGridToast(msg, /deleted|error|fail|cannot|invalid/i.test(msg) ? 'warning' : 'success');
   }, []);
 
   // Safely check existing location permission on mount without prompting abruptly
@@ -328,20 +367,36 @@ export default function MapScreen() {
 
       if (cameraTimerRef.current) clearTimeout(cameraTimerRef.current);
       cameraTimerRef.current = setTimeout(() => {
-        setCameraTelemetry({
-          zoom: Math.round(event.zoom * 10) / 10,
-          tilt: Math.round(event.tilt),
-          bearing: Math.round(((event.bearing % 360) + 360) % 360),
-        });
-        setCenterCoord({ latitude: lat, longitude: lng });
-        setCrosshairElev(null);
-        loadViewportTowers({ latitude: lat, longitude: lng }, event.zoom).catch(() => {});
-      }, 240);
+        const nextZoom = Math.round(event.zoom * 10) / 10;
+        const nextTilt = Math.round(event.tilt);
+        const nextBearing = Math.round(((event.bearing % 360) + 360) % 360);
+        setCameraTelemetry((prev) =>
+          prev.zoom === nextZoom && prev.tilt === nextTilt && prev.bearing === nextBearing
+            ? prev
+            : { zoom: nextZoom, tilt: nextTilt, bearing: nextBearing }
+        );
+        if (showCrosshairRef.current || placesVisibleRef.current) {
+          setCenterCoord({ latitude: lat, longitude: lng });
+          setCrosshairElev((prev) => (prev === null ? prev : null));
+        }
+
+        // Skip redundant SQLite viewport queries if the camera barely moved
+        const prevCam = lastLoadedCamRef.current;
+        const movedEnough =
+          !prevCam ||
+          Math.abs(prevCam.zoom - event.zoom) >= 0.35 ||
+          Math.abs(prevCam.lat - lat) >= event.latitudeDelta * 0.16 ||
+          Math.abs(prevCam.lng - lng) >= event.longitudeDelta * 0.16;
+        if (movedEnough) {
+          lastLoadedCamRef.current = { lat, lng, zoom: event.zoom };
+          loadViewportTowers({ latitude: lat, longitude: lng }, event.zoom).catch(() => {});
+        }
+      }, 340);
     },
     [loadViewportTowers]
   );
 
-  const ensureLocationPermission = useCallback(async (): Promise<LatLng | null> => {
+  const ensureLocationPermission = useCallback(async (highAccuracy = false): Promise<LatLng | null> => {
     try {
       const perm = await Location.requestForegroundPermissionsAsync();
       if (!perm.granted) {
@@ -353,9 +408,21 @@ export default function MapScreen() {
         return null;
       }
       setLocationGranted(true);
-      const pos = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.Balanced,
-      });
+      let pos: Location.LocationObject | null = null;
+      if (highAccuracy) {
+        try {
+          pos = await Location.getCurrentPositionAsync({
+            accuracy: Location.Accuracy.High,
+          });
+        } catch {
+          // Fallback to Balanced accuracy if High fails or times out
+        }
+      }
+      if (!pos) {
+        pos = await Location.getCurrentPositionAsync({
+          accuracy: Location.Accuracy.Balanced,
+        });
+      }
       const coord = {
         latitude: pos.coords.latitude,
         longitude: pos.coords.longitude,
@@ -374,9 +441,10 @@ export default function MapScreen() {
   const handleLocateMe = async () => {
     setLocating(true);
     try {
-      const coord = await ensureLocationPermission();
+      const coord = await ensureLocationPermission(true);
       if (coord) {
-        await flyTo(coord, 16, 650);
+        await flyTo(coord, settings.gpsZoomLevel, 650);
+        showGridToast(`GPS locked · Zoom ${settings.gpsZoomLevel}x`, 'success');
       }
     } finally {
       setLocating(false);
@@ -401,7 +469,7 @@ export default function MapScreen() {
       setTowerSheetVisible(true);
       await flyTo(
         { latitude: hit.tower.latitude, longitude: hit.tower.longitude },
-        17,
+        Math.max(18.5, settings.gpsZoomLevel - 0.5),
         750
       );
       showToastHint(
@@ -525,6 +593,18 @@ export default function MapScreen() {
     [userLocation, ensureLocationPermission, showToastHint]
   );
 
+  const handlePlacePress = useCallback(
+    (place: SavedPlace) => {
+      flyTo({ latitude: place.latitude, longitude: place.longitude }, 16.5, 600);
+      showToastHint(`${place.name} (${place.category})`);
+    },
+    [flyTo, showToastHint]
+  );
+
+  const handleMapLoaded = useCallback(() => {
+    loadViewportTowers(lastCameraRef.current.center, lastCameraRef.current.zoom).catch(() => {});
+  }, [loadViewportTowers]);
+
   const handleLoadQuickSamples = async () => {
     const report = await loadSampleData();
     if (report.totalAdded > 0) {
@@ -564,18 +644,13 @@ export default function MapScreen() {
         savedPlaces={savedPlaces}
         showCrosshair={showCrosshair}
         showPolylines={layerOptions.polylines}
+        showTowerLabels={settings.showTowerLabels}
+        liteMapMode={settings.liteMapMode}
         onCameraMove={handleCameraMove}
         onMarkerPress={handleMarkerPress}
         onMapPress={surveyMode || measureActive ? handleMapPress : undefined}
-        onPlacePress={(place) => {
-          flyTo({ latitude: place.latitude, longitude: place.longitude }, 16.5, 600);
-          showToastHint(`${place.name} (${place.category})`);
-        }}
-        onMapLoaded={() => {
-          loadViewportTowers(lastCameraRef.current.center, lastCameraRef.current.zoom).catch(
-            () => {}
-          );
-        }}
+        onPlacePress={handlePlacePress}
+        onMapLoaded={handleMapLoaded}
       />
 
       {/* Top Overlay: Search + Optional API key warning + Status Banner */}
@@ -637,6 +712,7 @@ export default function MapScreen() {
               activeOpacity={0.8}
               style={[
                 styles.statusChip,
+                styles.statusBrandChip,
                 {
                   backgroundColor: colors.surfaceFloating,
                   borderColor: colors.isDark
@@ -646,6 +722,7 @@ export default function MapScreen() {
               ]}
               accessibilityLabel="Visible lines and GPS status"
             >
+              <BrandLogo size={18} radius={5} />
               <View
                 style={[
                   styles.statusDot,
@@ -816,10 +893,10 @@ export default function MapScreen() {
             <View style={styles.hudContentRow}>
               <View style={styles.hudTextCol}>
                 <Text style={[styles.hudCoord, { color: colors.text }]}>
-                  Tap map to place a new tower
+                  Tap map OR press 'My GPS'
                 </Text>
                 <Text style={[styles.hudSub, { color: colors.textSecondary }]}>
-                  Or drop at your live GPS fix instantly
+                  Add a tower in 3 seconds!
                 </Text>
               </View>
               <TouchableOpacity
@@ -970,22 +1047,6 @@ export default function MapScreen() {
             })}
           </View>
         )}
-
-        {hintText && (
-          <View
-            style={[
-              styles.hintPill,
-              {
-                backgroundColor: colors.surfaceFloating,
-                borderColor: colors.isDark
-                  ? 'rgba(148, 163, 184, 0.25)'
-                  : colors.border,
-              },
-            ]}
-          >
-            <Text style={[styles.hintText, { color: colors.text }]}>{hintText}</Text>
-          </View>
-        )}
       </SafeAreaView>
 
       {/* Clean right-side primary field controls (6 uniform, high-contrast buttons) */}
@@ -1048,7 +1109,7 @@ export default function MapScreen() {
               const next = !prev;
               if (next) {
                 setMeasureActive(false);
-                showToastHint('Survey ON: tap satellite map or press My GPS to add a tower!');
+                showToastHint("Tap map OR press 'My GPS' to add a tower in 3 seconds!");
               }
               return next;
             });
@@ -1184,9 +1245,7 @@ export default function MapScreen() {
             ]}
           >
             <View style={styles.onbHeaderRow}>
-              <View style={[styles.onbBadge, { backgroundColor: colors.infoSoft }]}>
-                <Ionicons name="map-outline" size={20} color={colors.primary} />
-              </View>
+              <BrandLogo size={36} halo />
               <View style={{ flex: 1 }}>
                 <Text style={[styles.onbTitle, { color: colors.text }]}>
                   No Lines Loaded
@@ -1296,6 +1355,7 @@ export default function MapScreen() {
           >
             <View style={[styles.sheetHandle, { backgroundColor: colors.border }]} />
             <View style={[styles.toolsHeader, { borderBottomColor: colors.border }]}>
+              <BrandLogo size={34} />
               <View style={{ flex: 1 }}>
                 <Text style={[styles.toolsTitle, { color: colors.text }]}>
                   Map Tools & Controls
@@ -1466,6 +1526,17 @@ export default function MapScreen() {
                   },
                 },
                 {
+                  icon: 'settings-outline' as const,
+                  tint: '#0EA5E9',
+                  title: 'Settings',
+                  desc: 'GPS zoom, Simple mode, theme & export defaults',
+                  active: false,
+                  onPress: () => {
+                    setToolsSheetVisible(false);
+                    router.push('/(tabs)/settings');
+                  },
+                },
+                {
                   icon: 'help-circle-outline' as const,
                   tint: '#2563EB',
                   title: 'Full Button Guide & Help',
@@ -1474,6 +1545,28 @@ export default function MapScreen() {
                   onPress: () => {
                     setToolsSheetVisible(false);
                     setHelpVisible(true);
+                  },
+                },
+                {
+                  icon: 'sparkles-outline' as const,
+                  tint: '#0EA5E9',
+                  title: 'Replay Welcome Tour',
+                  desc: 'Quick 4-slide visual walkthrough of GridTrace features.',
+                  active: false,
+                  onPress: () => {
+                    setToolsSheetVisible(false);
+                    setTourVisible(true);
+                  },
+                },
+                {
+                  icon: 'information-circle-outline' as const,
+                  tint: '#059669',
+                  title: 'About GridTrace & Developer',
+                  desc: 'App architecture, tech stack, feedback & creator info.',
+                  active: false,
+                  onPress: () => {
+                    setToolsSheetVisible(false);
+                    setAboutVisible(true);
                   },
                 },
               ].map((tool) => (
@@ -1524,6 +1617,28 @@ export default function MapScreen() {
           </SafeAreaView>
         </View>
       </Modal>
+
+      <WelcomeTourModal
+        visible={tourVisible}
+        onClose={() => setTourVisible(false)}
+        onLoadSamples={() => {
+          handleLoadQuickSamples();
+        }}
+        onImportFiles={() => router.push('/(tabs)/lines')}
+      />
+
+      <AboutModal
+        visible={aboutVisible}
+        onClose={() => setAboutVisible(false)}
+        onOpenTour={() => {
+          setAboutVisible(false);
+          setTourVisible(true);
+        }}
+        onOpenGuide={() => {
+          setAboutVisible(false);
+          setHelpVisible(true);
+        }}
+      />
 
       <HelpGuideModal
         visible={helpVisible}
@@ -1662,6 +1777,9 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.16,
     shadowRadius: 5,
     shadowOffset: { width: 0, height: 2 },
+  },
+  statusBrandChip: {
+    paddingLeft: 7,
   },
   statusDot: {
     width: 7,
@@ -1926,14 +2044,7 @@ const styles = StyleSheet.create({
   onbHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-  },
-  onbBadge: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
+    gap: 11,
   },
   onbTitle: {
     fontSize: 15,
