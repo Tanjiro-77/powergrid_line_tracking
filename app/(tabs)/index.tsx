@@ -7,6 +7,7 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  Vibration,
   View,
 } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
@@ -22,10 +23,12 @@ import { FaultLocatorModal } from '@/src/components/FaultLocatorModal';
 import { showGridToast } from '@/src/components/GridToast';
 import { HelpGuideModal } from '@/src/components/HelpGuideModal';
 import { LayersSheet } from '@/src/components/LayersSheet';
+import { OfflineTilesModal } from '@/src/components/OfflineTilesModal';
 import { PlacesModal } from '@/src/components/PlacesModal';
 import { SearchBar } from '@/src/components/SearchBar';
 import { SurveyModal } from '@/src/components/SurveyModal';
 import { TowerSheet } from '@/src/components/TowerSheet';
+import { TrackRecorderModal } from '@/src/components/TrackRecorderModal';
 import {
   MapCameraMove,
   MapViewHandle,
@@ -44,6 +47,7 @@ import {
   getAdjacentTower,
   getSavedPlaces,
   getTowerById,
+  getTowersForLine,
   getTowersInBounds,
   getVisiblePolygons,
   getVisiblePolylines,
@@ -72,7 +76,6 @@ import {
   mergeBounds,
   polygonAreaSqMeters,
 } from '@/src/utils/geo';
-import { fetchRoadRoutePreview } from '@/src/utils/navigation';
 
 // Default center: Meerut / Western UP POWERGRID EHV hub
 const DEFAULT_CENTER: LatLng = { latitude: 29.085, longitude: 77.715 };
@@ -126,23 +129,20 @@ export default function MapScreen() {
   const [faultModalVisible, setFaultModalVisible] = useState(false);
   const [faultEstimate, setFaultEstimate] = useState<FaultEstimate | null>(null);
 
-  const [roadRouteCoords, setRoadRouteCoords] = useState<LatLng[]>([]);
-  const [routeSummary, setRouteSummary] = useState<{
-    distanceText: string;
-    durationText: string;
-  } | null>(null);
-
   const [cameraTelemetry, setCameraTelemetry] = useState({ zoom: DEFAULT_ZOOM, tilt: 0, bearing: 0 });
   const [centerCoord, setCenterCoord] = useState<LatLng>(DEFAULT_CENTER);
   const [isTilted, setIsTilted] = useState(false);
 
-  // Google Earth-style tools, Tour, About & Help state
+  // Google Earth-style tools, Tour, About, Track, Offline Cache & Help state
   const [mapMenuOpen, setMapMenuOpen] = useState(false);
   const [toolsSheetVisible, setToolsSheetVisible] = useState(false);
   const [helpVisible, setHelpVisible] = useState(false);
   const [exportVisible, setExportVisible] = useState(false);
   const [tourVisible, setTourVisible] = useState(false);
   const [aboutVisible, setAboutVisible] = useState(false);
+  const [trackVisible, setTrackVisible] = useState(false);
+  const [offlineTilesVisible, setOfflineTilesVisible] = useState(false);
+  const lastRadarAlertRef = useRef<Record<string, number>>({});
   const lastLoadedCamRef = useRef<{ lat: number; lng: number; zoom: number } | null>(null);
   const showCrosshairRef = useRef(false);
   const appliedCrosshairDefaultRef = useRef(false);
@@ -160,6 +160,8 @@ export default function MapScreen() {
   const [surveyCoord, setSurveyCoord] = useState<LatLng | null>(null);
   const [editingTower, setEditingTower] = useState<Tower | null>(null);
   const [surveyLineId, setSurveyLineId] = useState('');
+  const [surveyLastTower, setSurveyLastTower] = useState<Tower | null>(null);
+  const surveyModeRef = useRef(false);
 
   const loadPlaces = useCallback(async () => {
     try {
@@ -192,6 +194,25 @@ export default function MapScreen() {
   useEffect(() => {
     placesVisibleRef.current = placesVisible;
   }, [placesVisible]);
+
+  useEffect(() => {
+    surveyModeRef.current = surveyMode;
+    if (!surveyMode) {
+      setSurveyLastTower(null);
+      return;
+    }
+    const targetId = surveyLineId || lines[0]?.id || '';
+    if (!targetId) {
+      setSurveyLastTower(null);
+      return;
+    }
+    if (!surveyLineId) setSurveyLineId(targetId);
+    getTowersForLine(targetId)
+      .then((list) => {
+        setSurveyLastTower(list.length > 0 ? list[list.length - 1] : null);
+      })
+      .catch(() => setSurveyLastTower(null));
+  }, [surveyMode, surveyLineId, lines, dataVersion]);
 
   // Show the 4-slide Welcome Tour once on first launch
   useEffect(() => {
@@ -375,7 +396,7 @@ export default function MapScreen() {
             ? prev
             : { zoom: nextZoom, tilt: nextTilt, bearing: nextBearing }
         );
-        if (showCrosshairRef.current || placesVisibleRef.current) {
+        if (showCrosshairRef.current || placesVisibleRef.current || surveyModeRef.current) {
           setCenterCoord({ latitude: lat, longitude: lng });
           setCrosshairElev((prev) => (prev === null ? prev : null));
         }
@@ -575,23 +596,47 @@ export default function MapScreen() {
     [selectedTower, flyTo, showToastHint]
   );
 
-  const handlePreviewRoute = useCallback(
-    async (tower: Tower) => {
-      const origin = userLocation || (await ensureLocationPermission());
-      if (!origin) return;
-      const route = await fetchRoadRoutePreview(origin, {
-        latitude: tower.latitude,
-        longitude: tower.longitude,
-      });
-      setRoadRouteCoords(route.coordinates);
-      setRouteSummary({
-        distanceText: route.distanceText,
-        durationText: route.durationText,
-      });
-      showToastHint(`Route: ${route.distanceText} · ${route.durationText}`);
-    },
-    [userLocation, ensureLocationPermission, showToastHint]
-  );
+  // Live Proximity Radar: vibrates + toasts when approaching a tower/crossing
+  useEffect(() => {
+    if (!settings.proximityRadarEnabled || !locationGranted || visibleTowers.length === 0) return;
+    let active = true;
+    let sub: Location.LocationSubscription | null = null;
+    (async () => {
+      try {
+        sub = await Location.watchPositionAsync(
+          { accuracy: Location.Accuracy.Balanced, distanceInterval: 20, timeInterval: 8000 },
+          (pos) => {
+            if (!active) return;
+            const here = { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
+            setUserLocation(here);
+            const now = Date.now();
+            for (const twr of visibleTowers) {
+              const d = haversineMeters(here, { latitude: twr.latitude, longitude: twr.longitude });
+              if (d <= settings.proximityRadiusM) {
+                const lastTs = lastRadarAlertRef.current[twr.id] || 0;
+                if (now - lastTs > 90000) {
+                  lastRadarAlertRef.current[twr.id] = now;
+                  Vibration.vibrate(180);
+                  showGridToast(
+                    `Near Loc ${twr.locNo || twr.name} (${Math.round(d)} m)`,
+                    twr.category === 'crossing' ? 'warning' : 'info',
+                    3200
+                  );
+                }
+                break;
+              }
+            }
+          }
+        );
+      } catch {
+        // Ignore gracefully if GPS disabled
+      }
+    })();
+    return () => {
+      active = false;
+      sub?.remove();
+    };
+  }, [settings.proximityRadarEnabled, settings.proximityRadiusM, locationGranted, visibleTowers]);
 
   const handlePlacePress = useCallback(
     (place: SavedPlace) => {
@@ -634,18 +679,23 @@ export default function MapScreen() {
         initialZoom={DEFAULT_ZOOM}
         mapType={mapType}
         locationGranted={locationGranted}
+        userLocation={userLocation}
         polylines={polylines}
         polygons={polygons}
         towers={visibleTowers}
         selectedTower={selectedTower}
         faultEstimate={faultEstimate}
-        roadRouteCoords={roadRouteCoords}
         measurePoints={measurePoints}
         savedPlaces={savedPlaces}
-        showCrosshair={showCrosshair}
+        showCrosshair={showCrosshair || surveyMode}
         showPolylines={layerOptions.polylines}
         showTowerLabels={settings.showTowerLabels}
         liteMapMode={settings.liteMapMode}
+        surveyPreviewFrom={
+          surveyMode && surveyLastTower
+            ? { latitude: surveyLastTower.latitude, longitude: surveyLastTower.longitude }
+            : null
+        }
         onCameraMove={handleCameraMove}
         onMarkerPress={handleMarkerPress}
         onMapPress={surveyMode || measureActive ? handleMapPress : undefined}
@@ -892,22 +942,117 @@ export default function MapScreen() {
             </View>
             <View style={styles.hudContentRow}>
               <View style={styles.hudTextCol}>
-                <Text style={[styles.hudCoord, { color: colors.text }]}>
-                  Tap map OR press 'My GPS'
+                <Text style={[styles.hudCoord, { color: colors.text }]} numberOfLines={1}>
+                  {surveyLastTower
+                    ? `${formatDistance(
+                        haversineMeters(
+                          {
+                            latitude: surveyLastTower.latitude,
+                            longitude: surveyLastTower.longitude,
+                          },
+                          centerCoord
+                        )
+                      )} · ${Math.round(
+                        bearingDegrees(
+                          {
+                            latitude: surveyLastTower.latitude,
+                            longitude: surveyLastTower.longitude,
+                          },
+                          centerCoord
+                        )
+                      )}° ${bearingToCompass(
+                        bearingDegrees(
+                          {
+                            latitude: surveyLastTower.latitude,
+                            longitude: surveyLastTower.longitude,
+                          },
+                          centerCoord
+                        )
+                      )} from ${surveyLastTower.locNo || surveyLastTower.name}`
+                    : 'Pan map to aim center dot'}
                 </Text>
-                <Text style={[styles.hudSub, { color: colors.textSecondary }]}>
-                  Add a tower in 3 seconds!
+                <Text style={[styles.hudSub, { color: colors.textSecondary }]} numberOfLines={1}>
+                  {formatDD(centerCoord.latitude, centerCoord.longitude, 6)}
                 </Text>
               </View>
+            </View>
+            {lines.length > 0 && (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ gap: 5, marginTop: 2 }}
+              >
+                {lines.map((l) => {
+                  const active = (surveyLineId || lines[0]?.id) === l.id;
+                  return (
+                    <TouchableOpacity
+                      key={l.id}
+                      onPress={() => setSurveyLineId(l.id)}
+                      style={{
+                        paddingHorizontal: 8,
+                        paddingVertical: 3,
+                        borderRadius: 9,
+                        borderWidth: 1,
+                        maxWidth: 180,
+                        backgroundColor: active ? l.color : colors.bg,
+                        borderColor: active ? l.color : colors.border,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 10.5,
+                          fontWeight: '800',
+                          color: active ? '#FFFFFF' : colors.text,
+                        }}
+                        numberOfLines={1}
+                      >
+                        {l.voltageLabel} · {l.name}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            )}
+            <View style={{ flexDirection: 'row', gap: 7, marginTop: 3 }}>
               <TouchableOpacity
                 onPress={async () => {
-                  const pos = await ensureLocationPermission();
-                  if (pos) setSurveyCoord(pos);
+                  const pos = await ensureLocationPermission(true);
+                  if (pos) {
+                    setCenterCoord(pos);
+                    await flyTo(pos, settings.gpsZoomLevel, 500);
+                  }
                 }}
-                style={[styles.hudGpsBtn, { backgroundColor: '#059669' }]}
+                style={[
+                  styles.hudGpsBtn,
+                  { backgroundColor: colors.primary, height: 38, paddingHorizontal: 12 },
+                ]}
               >
                 <Ionicons name="locate" size={14} color="#FFFFFF" />
-                <Text style={styles.hudGpsBtnText}>My GPS</Text>
+                <Text style={styles.hudGpsBtnText}>GPS</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => setSurveyCoord(lastCameraRef.current.center)}
+                style={{
+                  flex: 1,
+                  height: 38,
+                  borderRadius: 10,
+                  backgroundColor: '#059669',
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 6,
+                  paddingHorizontal: 8,
+                }}
+              >
+                <Ionicons name="add-circle" size={17} color="#FFFFFF" />
+                <Text
+                  style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '900' }}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.85}
+                >
+                  Place Tower Here
+                </Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -1049,106 +1194,53 @@ export default function MapScreen() {
         )}
       </SafeAreaView>
 
-      {/* Clean right-side primary field controls (6 uniform, high-contrast buttons) */}
-      <View style={[styles.rightControls, { bottom: 24 }]}>
+      {/* Minimal Google-Maps-style right controls (4 crisp circular buttons) */}
+      <View style={[styles.rightControls, { bottom: 16 }]}>
         <TouchableOpacity
-          onPress={() => setHelpVisible(true)}
+          onPress={() => setLayersVisible(true)}
           activeOpacity={0.82}
           style={[
-            styles.fab,
+            styles.circleFab,
             {
               backgroundColor: colors.surfaceFloating,
               borderColor: colors.isDark
-                ? 'rgba(56, 189, 248, 0.35)'
-                : 'rgba(2, 132, 199, 0.28)',
+                ? 'rgba(148, 163, 184, 0.28)'
+                : colors.border,
             },
           ]}
-          accessibilityLabel="Button Guide and Help"
+          accessibilityLabel="Layers and Visible Lines"
         >
-          <Ionicons name="help-circle-outline" size={20} color={colors.primary} />
-          <Text style={[styles.fabMiniText, { color: colors.text }]} numberOfLines={1}>
-            Guide
-          </Text>
+          <Ionicons name="layers-outline" size={20} color={colors.text} />
         </TouchableOpacity>
 
         <TouchableOpacity
           onPress={() => setToolsSheetVisible(true)}
           activeOpacity={0.82}
           style={[
-            styles.fab,
+            styles.circleFab,
             {
               backgroundColor: anyToolActive ? colors.primary : colors.surfaceFloating,
               borderColor: anyToolActive
                 ? '#FDE047'
                 : colors.isDark
-                  ? 'rgba(148, 163, 184, 0.3)'
+                  ? 'rgba(148, 163, 184, 0.28)'
                   : colors.border,
             },
           ]}
-          accessibilityLabel="Open Map Tools and Settings"
+          accessibilityLabel="Open Map Tools and Help"
         >
           <Ionicons
             name="apps-outline"
             size={20}
             color={anyToolActive ? colors.primaryText : colors.text}
           />
-          <Text
-            style={[
-              styles.fabMiniText,
-              { color: anyToolActive ? colors.primaryText : colors.text },
-            ]}
-            numberOfLines={1}
-          >
-            Tools
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          onPress={() => {
-            setSurveyMode((prev) => {
-              const next = !prev;
-              if (next) {
-                setMeasureActive(false);
-                showToastHint("Tap map OR press 'My GPS' to add a tower in 3 seconds!");
-              }
-              return next;
-            });
-          }}
-          activeOpacity={0.82}
-          style={[
-            styles.fab,
-            {
-              backgroundColor: surveyMode ? '#059669' : colors.surfaceFloating,
-              borderColor: surveyMode
-                ? '#A7F3D0'
-                : colors.isDark
-                  ? 'rgba(52, 211, 153, 0.35)'
-                  : 'rgba(5, 150, 105, 0.28)',
-            },
-          ]}
-          accessibilityLabel="Self-Map Survey Mode"
-        >
-          <Ionicons
-            name="add-circle"
-            size={20}
-            color={surveyMode ? '#FFFFFF' : colors.success}
-          />
-          <Text
-            style={[
-              styles.fabMiniText,
-              { color: surveyMode ? '#FFFFFF' : colors.text },
-            ]}
-            numberOfLines={1}
-          >
-            Add Tower
-          </Text>
         </TouchableOpacity>
 
         <TouchableOpacity
           onPress={() => setFaultModalVisible(true)}
           activeOpacity={0.82}
           style={[
-            styles.fab,
+            styles.circleFab,
             {
               backgroundColor: '#DC2626',
               borderColor: '#FCA5A5',
@@ -1156,35 +1248,7 @@ export default function MapScreen() {
           ]}
           accessibilityLabel="Fault Locator TWFL"
         >
-          <Ionicons name="flash" size={20} color="#FFFFFF" />
-          <Text style={[styles.fabMiniText, { color: '#FEF08A' }]} numberOfLines={1}>
-            Fault
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          onPress={handleNearestTower}
-          disabled={nearestLoading}
-          activeOpacity={0.82}
-          style={[
-            styles.fab,
-            {
-              backgroundColor: colors.surfaceFloating,
-              borderColor: colors.isDark
-                ? 'rgba(52, 211, 153, 0.35)'
-                : 'rgba(5, 150, 105, 0.28)',
-            },
-          ]}
-          accessibilityLabel="Find Nearest Tower"
-        >
-          {nearestLoading ? (
-            <ActivityIndicator size="small" color={colors.success} />
-          ) : (
-            <Ionicons name="pin" size={20} color={colors.success} />
-          )}
-          <Text style={[styles.fabMiniText, { color: colors.text }]} numberOfLines={1}>
-            Nearest
-          </Text>
+          <Ionicons name="flash" size={20} color="#FEF08A" />
         </TouchableOpacity>
 
         <TouchableOpacity
@@ -1192,7 +1256,7 @@ export default function MapScreen() {
           disabled={locating}
           activeOpacity={0.82}
           style={[
-            styles.fab,
+            styles.circleFab,
             {
               backgroundColor: locationGranted ? colors.primary : colors.surfaceFloating,
               borderColor: locationGranted
@@ -1200,7 +1264,7 @@ export default function MapScreen() {
                   ? 'rgba(186, 230, 253, 0.55)'
                   : '#0369A1'
                 : colors.isDark
-                  ? 'rgba(148, 163, 184, 0.3)'
+                  ? 'rgba(148, 163, 184, 0.28)'
                   : colors.border,
             },
           ]}
@@ -1218,20 +1282,11 @@ export default function MapScreen() {
               color={locationGranted ? colors.primaryText : colors.primary}
             />
           )}
-          <Text
-            style={[
-              styles.fabMiniText,
-              { color: locationGranted ? colors.primaryText : colors.text },
-            ]}
-            numberOfLines={1}
-          >
-            My GPS
-          </Text>
         </TouchableOpacity>
       </View>
 
       {/* Left-side quick fit / welcoming empty-state onboarding card */}
-      <View style={[styles.leftBottom, { bottom: 24 }]}>
+      <View style={[styles.leftBottom, { bottom: 16 }]}>
         {lines.length === 0 ? (
           <View
             style={[
@@ -1312,24 +1367,82 @@ export default function MapScreen() {
             </View>
           </View>
         ) : (
-          <TouchableOpacity
-            onPress={fitAllVisibleLines}
-            activeOpacity={0.82}
-            style={[
-              styles.fitAllBtn,
-              {
-                backgroundColor: colors.surfaceFloating,
-                borderColor: colors.isDark
-                  ? 'rgba(148, 163, 184, 0.25)'
-                  : colors.border,
-              },
-            ]}
-          >
-            <Ionicons name="scan" size={17} color={colors.primary} />
-            <Text style={[styles.fitAllText, { color: colors.text }]}>
-              Fit ({visibleLineCount})
-            </Text>
-          </TouchableOpacity>
+          <View style={styles.bottomPillRow}>
+            <TouchableOpacity
+              onPress={() => {
+                setSurveyMode((prev) => {
+                  const next = !prev;
+                  if (next) {
+                    setMeasureActive(false);
+                    showToastHint("Aim center dot & tap 'Place Tower Here'!");
+                  }
+                  return next;
+                });
+              }}
+              activeOpacity={0.82}
+              style={[
+                styles.bottomPillBtn,
+                {
+                  backgroundColor: surveyMode ? '#059669' : colors.surfaceFloating,
+                  borderColor: surveyMode ? '#A7F3D0' : colors.border,
+                },
+              ]}
+            >
+              <Ionicons
+                name="add-circle"
+                size={16}
+                color={surveyMode ? '#FFFFFF' : colors.success}
+              />
+              <Text
+                style={[
+                  styles.fitAllText,
+                  { color: surveyMode ? '#FFFFFF' : colors.text },
+                ]}
+                numberOfLines={1}
+              >
+                Add
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={handleNearestTower}
+              disabled={nearestLoading}
+              activeOpacity={0.82}
+              style={[
+                styles.bottomPillBtn,
+                {
+                  backgroundColor: colors.surfaceFloating,
+                  borderColor: colors.border,
+                },
+              ]}
+            >
+              {nearestLoading ? (
+                <ActivityIndicator size="small" color={colors.success} />
+              ) : (
+                <Ionicons name="pin" size={16} color={colors.success} />
+              )}
+              <Text style={[styles.fitAllText, { color: colors.text }]} numberOfLines={1}>
+                Nearest
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={fitAllVisibleLines}
+              activeOpacity={0.82}
+              style={[
+                styles.bottomPillBtn,
+                {
+                  backgroundColor: colors.surfaceFloating,
+                  borderColor: colors.border,
+                },
+              ]}
+            >
+              <Ionicons name="scan" size={16} color={colors.primary} />
+              <Text style={[styles.fitAllText, { color: colors.text }]} numberOfLines={1}>
+                Fit ({visibleLineCount})
+              </Text>
+            </TouchableOpacity>
+          </View>
         )}
       </View>
 
@@ -1526,6 +1639,28 @@ export default function MapScreen() {
                   },
                 },
                 {
+                  icon: 'radio-button-on' as const,
+                  tint: '#DC2626',
+                  title: 'Approach Road Track Recorder',
+                  desc: 'Record jeep/bike route to remote towers & export .KMZ / .GPX.',
+                  active: false,
+                  onPress: () => {
+                    setToolsSheetVisible(false);
+                    setTrackVisible(true);
+                  },
+                },
+                {
+                  icon: 'cloud-download-outline' as const,
+                  tint: '#0891B2',
+                  title: 'Cache Corridor Tiles Offline',
+                  desc: 'Pre-save free map tiles before entering zero-network forest/rural areas.',
+                  active: false,
+                  onPress: () => {
+                    setToolsSheetVisible(false);
+                    setOfflineTilesVisible(true);
+                  },
+                },
+                {
                   icon: 'settings-outline' as const,
                   tint: '#0EA5E9',
                   title: 'Settings',
@@ -1618,6 +1753,17 @@ export default function MapScreen() {
         </View>
       </Modal>
 
+      <TrackRecorderModal
+        visible={trackVisible}
+        onClose={() => setTrackVisible(false)}
+      />
+
+      <OfflineTilesModal
+        visible={offlineTilesVisible}
+        onClose={() => setOfflineTilesVisible(false)}
+        lines={lines}
+      />
+
       <WelcomeTourModal
         visible={tourVisible}
         onClose={() => setTourVisible(false)}
@@ -1670,13 +1816,6 @@ export default function MapScreen() {
         userLocation={userLocation}
         onClose={() => setTowerSheetVisible(false)}
         onNavigateAdjacent={handleNavigateAdjacent}
-        onPreviewRoute={handlePreviewRoute}
-        hasActiveRoute={roadRouteCoords.length > 0}
-        onClearRoute={() => {
-          setRoadRouteCoords([]);
-          setRouteSummary(null);
-        }}
-        routeSummary={routeSummary}
         onEditTower={(twr) => {
           setTowerSheetVisible(false);
           setEditingTower(twr);
@@ -1752,30 +1891,30 @@ const styles = StyleSheet.create({
   topOverlay: {
     position: 'absolute',
     top: 0,
-    left: 12,
-    right: 12,
-    paddingTop: 8,
-    gap: 8,
+    left: 10,
+    right: 10,
+    paddingTop: 6,
+    gap: 6,
     zIndex: 30,
   },
   statusStripRow: {
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
-    gap: 7,
+    gap: 6,
   },
   statusChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    paddingHorizontal: 11,
+    paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 18,
     borderWidth: 1,
-    elevation: 4,
+    elevation: 5,
     shadowColor: '#000',
-    shadowOpacity: 0.16,
-    shadowRadius: 5,
+    shadowOpacity: 0.2,
+    shadowRadius: 7,
     shadowOffset: { width: 0, height: 2 },
   },
   statusBrandChip: {
@@ -1804,7 +1943,7 @@ const styles = StyleSheet.create({
     gap: 9,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    borderRadius: 14,
+    borderRadius: 18,
     borderWidth: 1.25,
     elevation: 6,
     shadowColor: '#000',
@@ -1866,14 +2005,14 @@ const styles = StyleSheet.create({
   hudCard: {
     paddingHorizontal: 12,
     paddingVertical: 10,
-    borderRadius: 14,
+    borderRadius: 18,
     borderWidth: 1.25,
-    gap: 7,
-    elevation: 6,
+    gap: 6,
+    elevation: 8,
     shadowColor: '#000',
-    shadowOpacity: 0.22,
-    shadowRadius: 7,
-    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.28,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
   },
   hudTopRow: {
     flexDirection: 'row',
@@ -1953,8 +2092,10 @@ const styles = StyleSheet.create({
   },
   layerStrip: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignSelf: 'flex-start',
-    borderRadius: 14,
+    maxWidth: '100%',
+    borderRadius: 16,
     borderWidth: 1,
     padding: 4,
     gap: 4,
@@ -1968,73 +2109,70 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 10,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    borderRadius: 9,
   },
   layerStripText: {
-    fontSize: 11.5,
+    fontSize: 11,
     fontWeight: '800',
   },
   rightControls: {
     position: 'absolute',
-    right: 12,
-    alignItems: 'flex-end',
-    gap: 8,
+    right: 10,
+    alignItems: 'center',
+    gap: 9,
     zIndex: 20,
   },
-  fab: {
-    width: 68,
-    minHeight: 50,
-    paddingHorizontal: 4,
-    paddingVertical: 6,
-    borderRadius: 14,
+  circleFab: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     borderWidth: 1.25,
     alignItems: 'center',
     justifyContent: 'center',
-    elevation: 5,
+    elevation: 10,
     shadowColor: '#000',
-    shadowOpacity: 0.24,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-  },
-  fabMiniText: {
-    fontSize: 10,
-    fontWeight: '800',
-    marginTop: 2,
-    letterSpacing: 0.1,
+    shadowOpacity: 0.3,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
   },
   leftBottom: {
     position: 'absolute',
-    left: 12,
-    right: 90,
+    left: 10,
+    right: 68,
     alignItems: 'flex-start',
     zIndex: 20,
   },
-  fitAllBtn: {
+  bottomPillRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 13,
-    height: 42,
-    borderRadius: 13,
-    borderWidth: 1,
-    elevation: 4,
+    gap: 7,
+  },
+  bottomPillBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    height: 38,
+    borderRadius: 19,
+    borderWidth: 1.25,
+    elevation: 10,
     shadowColor: '#000',
-    shadowOpacity: 0.18,
-    shadowRadius: 5,
-    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.28,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
   },
   fitAllText: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '800',
   },
   onboardingCard: {
     width: '100%',
-    maxWidth: 264,
-    borderRadius: 18,
+    maxWidth: 250,
+    borderRadius: 15,
     borderWidth: 1.25,
-    padding: 14,
+    padding: 11,
     elevation: 7,
     shadowColor: '#000',
     shadowOpacity: 0.24,
@@ -2056,7 +2194,7 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   onbStepsBox: {
-    borderRadius: 11,
+    borderRadius: 14,
     paddingHorizontal: 10,
     paddingVertical: 8,
     marginTop: 10,
@@ -2076,7 +2214,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 6,
     paddingVertical: 10,
-    borderRadius: 11,
+    borderRadius: 14,
     marginTop: 10,
   },
   onbBtnText: {
@@ -2108,8 +2246,8 @@ const styles = StyleSheet.create({
   },
   toolsSheet: {
     maxHeight: '85%',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+    borderTopLeftRadius: 30,
+    borderTopRightRadius: 30,
     borderTopWidth: 1,
     paddingBottom: 14,
   },
@@ -2170,7 +2308,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 4,
     height: 42,
-    borderRadius: 12,
+    borderRadius: 16,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -2184,13 +2322,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     padding: 12,
-    borderRadius: 14,
+    borderRadius: 18,
     borderWidth: 1,
   },
   toolIconBox: {
     width: 40,
     height: 40,
-    borderRadius: 12,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -1,7 +1,7 @@
 import * as Linking from 'expo-linking';
 import { Alert, Platform, Share } from 'react-native';
 
-import { LatLng, Tower } from '@/src/types/grid';
+import { Tower } from '@/src/types/grid';
 import { formatDD, formatDMS } from '@/src/utils/geo';
 
 /**
@@ -93,55 +93,4 @@ export async function sharePatrolInfo(
   } catch (err: any) {
     Alert.alert('Share Failed', err?.message || 'Could not open share sheet.');
   }
-}
-
-export interface RoadRoutePreview {
-  coordinates: LatLng[];
-  distanceText: string;
-  durationText: string;
-}
-
-function formatDuration(seconds: number): string {
-  const mins = Math.round(seconds / 60);
-  if (mins < 60) return `${mins} min`;
-  const h = Math.floor(mins / 60);
-  const m = mins % 60;
-  return m > 0 ? `${h} hr ${m} min` : `${h} hr`;
-}
-
-/**
- * 100% FREE in-app driving route preview using public OSRM routing
- * (no API key, no credit card). Sends only origin/destination coordinates
- * when user explicitly taps "Road Route".
- */
-export async function fetchRoadRoutePreview(
-  origin: LatLng,
-  destination: LatLng
-): Promise<RoadRoutePreview> {
-  const url =
-    `https://router.project-osrm.org/route/v1/driving/` +
-    `${origin.longitude.toFixed(6)},${origin.latitude.toFixed(6)};` +
-    `${destination.longitude.toFixed(6)},${destination.latitude.toFixed(6)}` +
-    `?overview=full&geometries=geojson`;
-
-  const res = await fetch(url);
-  if (!res.ok) {
-    throw new Error(`Free routing service returned HTTP ${res.status}.`);
-  }
-  const data = await res.json();
-  if (data.code !== 'Ok' || !data.routes?.length) {
-    throw new Error('No road route found between your GPS position and this tower.');
-  }
-  const route = data.routes[0];
-  const rawCoords: [number, number][] = route.geometry?.coordinates || [];
-  if (rawCoords.length < 2) {
-    throw new Error('Route geometry missing in response.');
-  }
-
-  const distKm = (route.distance || 0) / 1000;
-  return {
-    coordinates: rawCoords.map(([lng, lat]) => ({ latitude: lat, longitude: lng })),
-    distanceText: distKm < 1 ? `${Math.round(route.distance || 0)} m` : `${distKm.toFixed(1)} km`,
-    durationText: formatDuration(route.duration || 0),
-  };
 }

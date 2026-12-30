@@ -698,7 +698,7 @@ export function EarthResistanceCard({
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: 14,
+    borderRadius: 18,
     borderWidth: 1,
     padding: 14,
     marginBottom: 12,
@@ -755,7 +755,7 @@ const styles = StyleSheet.create({
   chip: {
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 14,
+    borderRadius: 18,
     borderWidth: 1,
   },
   chipText: {
@@ -789,7 +789,7 @@ const styles = StyleSheet.create({
   resultBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 12,
+    borderRadius: 16,
     borderWidth: 1,
     paddingVertical: 14,
     paddingHorizontal: 10,
@@ -853,7 +853,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    borderRadius: 12,
+    borderRadius: 16,
     borderWidth: 1,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -883,7 +883,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 7,
     height: 44,
-    borderRadius: 11,
+    borderRadius: 14,
     marginBottom: 10,
   },
   primaryBtnText: {
@@ -893,7 +893,7 @@ const styles = StyleSheet.create({
   readingRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 11,
+    borderRadius: 14,
     borderWidth: 1,
     paddingHorizontal: 11,
     paddingVertical: 10,

@@ -294,8 +294,8 @@ export const GridAlertHost: React.FC = () => {
   const isRowLayout = buttons.length === 2;
   const isMenuLayout = buttons.length >= 4;
 
-  const cardBg = isDark ? '#111C30' : '#FFFFFF';
-  const backdropBg = isDark ? 'rgba(2, 6, 23, 0.72)' : 'rgba(15, 23, 42, 0.54)';
+  const cardBg = isDark ? 'rgba(13, 21, 38, 0.90)' : 'rgba(255, 255, 255, 0.92)';
+  const backdropBg = isDark ? 'rgba(2, 6, 23, 0.62)' : 'rgba(15, 23, 42, 0.44)';
   const titleColor = isDark ? '#F8FAFC' : '#0F172A';
   const messageColor = isDark ? '#CBD5E1' : '#475569';
 
@@ -599,7 +599,7 @@ const styles = StyleSheet.create({
     bottom: -2,
     width: 22,
     height: 22,
-    borderRadius: 11,
+    borderRadius: 14,
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',

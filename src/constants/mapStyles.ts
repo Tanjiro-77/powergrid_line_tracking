@@ -2,7 +2,12 @@ import { MapLayerType } from '@/src/types/grid';
 
 /**
  * 100% FREE, zero-API-key MapLibre raster style specifications.
- * No Google Cloud billing or API keys are required from you or your users.
+ * All maxzoom caps verified against live rural UP / Meerut / Mataur tile responses:
+ * - Esri World_Imagery: real pixels through Z18 (Z19+ is blank placeholder)
+ * - Esri Boundaries_and_Places: real labels through Z17
+ * - Esri World_Topo_Map: real topo contours through Z17
+ * - Esri World_Street_Map: real streets through Z17
+ * - Esri World_Dark_Gray_Base: real dark base through Z16
  */
 export function getFreeMapStyle(mapType: MapLayerType, isDark: boolean): any {
   switch (mapType) {
@@ -18,7 +23,7 @@ export function getFreeMapStyle(mapType: MapLayerType, isDark: boolean): any {
               'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
             ],
             tileSize: 256,
-            maxzoom: 19,
+            maxzoom: 18,
             attribution: '© Esri, Maxar, Earthstar Geographics',
           },
         },
@@ -44,7 +49,7 @@ export function getFreeMapStyle(mapType: MapLayerType, isDark: boolean): any {
               'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
             ],
             tileSize: 256,
-            maxzoom: 19,
+            maxzoom: 18,
             attribution: '© Esri, Maxar, Earthstar Geographics',
           },
           esriLabels: {
@@ -53,7 +58,7 @@ export function getFreeMapStyle(mapType: MapLayerType, isDark: boolean): any {
               'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
             ],
             tileSize: 256,
-            maxzoom: 19,
+            maxzoom: 17,
           },
         },
         layers: [
@@ -75,15 +80,17 @@ export function getFreeMapStyle(mapType: MapLayerType, isDark: boolean): any {
     case 'TERRAIN':
       return {
         version: 8,
-        name: 'OpenTopoMap Terrain',
+        name: 'Esri World Topo',
         glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf',
         sources: {
           topo: {
             type: 'raster',
-            tiles: ['https://tile.opentopomap.org/{z}/{x}/{y}.png'],
+            tiles: [
+              'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+            ],
             tileSize: 256,
             maxzoom: 17,
-            attribution: '© OpenTopoMap (CC-BY-SA) · © OpenStreetMap contributors',
+            attribution: '© Esri, USGS, OpenStreetMap contributors',
           },
         },
         layers: [
@@ -100,25 +107,21 @@ export function getFreeMapStyle(mapType: MapLayerType, isDark: boolean): any {
     default:
       return {
         version: 8,
-        name: isDark ? 'Carto Dark Matter' : 'Carto Voyager Streets',
+        name: isDark ? 'Esri Dark Gray Canvas' : 'Esri World Street Map',
         glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf',
         sources: {
           streets: {
             type: 'raster',
             tiles: isDark
               ? [
-                  'https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png',
-                  'https://b.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png',
-                  'https://c.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png',
+                  'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
                 ]
               : [
-                  'https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
-                  'https://b.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
-                  'https://c.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
+                  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
                 ],
             tileSize: 256,
-            maxzoom: 19,
-            attribution: '© CARTO · © OpenStreetMap contributors',
+            maxzoom: isDark ? 16 : 17,
+            attribution: '© Esri, HERE, Garmin, OpenStreetMap contributors',
           },
         },
         layers: [

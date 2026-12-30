@@ -1956,11 +1956,16 @@ const styles = StyleSheet.create({
   backdrop: { flex: 1, justifyContent: 'flex-end' },
   dismiss: { flex: 1 },
   sheet: {
-    maxHeight: '92%',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    borderTopWidth: 1,
+    maxHeight: '88%',
+    borderTopLeftRadius: 30,
+    borderTopRightRadius: 30,
+    borderTopWidth: 1.5,
     overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOpacity: 0.3,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: -8 },
+    elevation: 20,
   },
   handle: { width: 42, height: 4, borderRadius: 2, alignSelf: 'center', marginTop: 10 },
   header: {
@@ -2044,7 +2049,7 @@ const styles = StyleSheet.create({
   newLinePillText: { fontSize: 12.5, fontWeight: '800' },
   simpleInput: {
     borderWidth: 1,
-    borderRadius: 11,
+    borderRadius: 14,
     paddingHorizontal: 12,
     height: 44,
     fontSize: 14,
@@ -2052,7 +2057,7 @@ const styles = StyleSheet.create({
   },
   bigLocInput: {
     borderWidth: 1.5,
-    borderRadius: 12,
+    borderRadius: 16,
     paddingHorizontal: 14,
     height: 52,
     fontSize: 20,
@@ -2067,7 +2072,7 @@ const styles = StyleSheet.create({
     gap: 4,
     paddingVertical: 11,
     paddingHorizontal: 4,
-    borderRadius: 12,
+    borderRadius: 16,
     borderWidth: 1.5,
   },
   symbolTileLabel: { fontSize: 11, fontWeight: '800' },
@@ -2075,7 +2080,7 @@ const styles = StyleSheet.create({
   bigGpsBtn: {
     flex: 1.05,
     minHeight: 68,
-    borderRadius: 13,
+    borderRadius: 16,
     borderWidth: 1.5,
     flexDirection: 'row',
     alignItems: 'center',
@@ -2087,7 +2092,7 @@ const styles = StyleSheet.create({
   coordPreviewCard: {
     flex: 1.25,
     minHeight: 68,
-    borderRadius: 13,
+    borderRadius: 16,
     borderWidth: 1,
     paddingHorizontal: 10,
     paddingVertical: 8,
@@ -2131,7 +2136,7 @@ const styles = StyleSheet.create({
   quickTypeChip: {
     flex: 1,
     height: 40,
-    borderRadius: 11,
+    borderRadius: 14,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -2148,7 +2153,7 @@ const styles = StyleSheet.create({
   switchProText: { fontSize: 12, lineHeight: 17, textAlign: 'center', flexShrink: 1 },
   sectionCard: {
     borderWidth: 1,
-    borderRadius: 14,
+    borderRadius: 18,
     overflow: 'hidden',
   },
   sectionHeader: {
@@ -2238,7 +2243,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 10,
     minHeight: 56,
-    borderRadius: 14,
+    borderRadius: 18,
     paddingHorizontal: 16,
     paddingVertical: 9,
   },

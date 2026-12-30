@@ -964,7 +964,7 @@ const styles = StyleSheet.create({
     gap: 11,
     paddingHorizontal: 12,
     paddingVertical: 9.5,
-    borderRadius: 14,
+    borderRadius: 18,
     borderWidth: 1,
   },
   featureIconBox: {

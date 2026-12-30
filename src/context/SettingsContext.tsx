@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 
+import { AppLanguage } from '@/src/constants/i18n';
 import { getSetting, setSetting } from '@/src/db/database';
 import { MapLayerType } from '@/src/types/grid';
 import type { ExportFormat, LabelStyle } from '@/src/utils/exporters';
@@ -14,10 +15,13 @@ export interface AppSettings {
   defaultExportFormat: ExportFormat;
   defaultLabelStyle: LabelStyle;
   keepScreenSimple: boolean;
+  language: AppLanguage;
+  proximityRadarEnabled: boolean;
+  proximityRadiusM: number;
 }
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
-  gpsZoomLevel: 19.5,
+  gpsZoomLevel: 18,
   defaultMapType: 'HYBRID',
   simpleAddTower: true,
   liteMapMode: true,
@@ -26,6 +30,9 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   defaultExportFormat: 'kmz',
   defaultLabelStyle: 'full',
   keepScreenSimple: true,
+  language: 'en',
+  proximityRadarEnabled: false,
+  proximityRadiusM: 100,
 };
 
 const STORAGE_KEY = 'gridtrace_app_settings_v1';

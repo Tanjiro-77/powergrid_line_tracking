@@ -118,13 +118,44 @@ export const EXPORT_FORMATS: FormatInfo[] = [
   },
 ];
 
+function stripInvalidXmlChars(str: unknown): string {
+  // Remove XML 1.0 forbidden control chars that cause Google Earth parse errors
+  return String(str ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '');
+}
+
 function escapeXml(str: unknown): string {
-  return String(str ?? '')
+  return stripInvalidXmlChars(str)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&apos;');
+}
+
+function safeCdataHtml(str: unknown): string {
+  return stripInvalidXmlChars(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/\]\]>/g, ']]]]><![CDATA[>');
+}
+
+function safeXmlId(raw: string): string {
+  const cleaned = String(raw || 'id').replace(/[^A-Za-z0-9_.-]/g, '_');
+  return /^[A-Za-z_]/.test(cleaned) ? cleaned : `id_${cleaned}`;
+}
+
+function isValidCoord(lat: unknown, lng: unknown): lat is number {
+  return (
+    typeof lat === 'number' &&
+    typeof lng === 'number' &&
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    lat >= -90 &&
+    lat <= 90 &&
+    lng >= -180 &&
+    lng <= 180
+  );
 }
 
 function escapeCsv(str: unknown): string {
@@ -205,7 +236,7 @@ function buildDescriptionHtmlTable(rows: [string, string][]): string {
   const trs = cleanRows
     .map(
       ([k, v]) =>
-        `<tr><td style="font-weight:bold;padding:4px 8px;border:1px solid #ccc;background:#f4f4f4;">${escapeXml(k)}</td><td style="padding:4px 8px;border:1px solid #ccc;">${escapeXml(v)}</td></tr>`
+        `<tr><td style="font-weight:bold;padding:4px 8px;border:1px solid #ccc;background:#f4f4f4;">${safeCdataHtml(k)}</td><td style="padding:4px 8px;border:1px solid #ccc;">${safeCdataHtml(v)}</td></tr>`
     )
     .join('');
   return `<![CDATA[<table style="border-collapse:collapse;font-family:Arial,sans-serif;font-size:12px;">${trs}</table>]]>`;
@@ -219,14 +250,20 @@ function buildPlainTextDescription(rows: [string, string][]): string {
 }
 
 function buildExtendedDataXml(rows: [string, string][]): string {
-  const items = rows
-    .filter(([, v]) => v && v.trim().length > 0)
-    .map(
-      ([k, v]) =>
-        `          <Data name="${escapeXml(k)}"><value>${escapeXml(v)}</value></Data>`
-    )
-    .join('\n');
-  return items ? `        <ExtendedData>\n${items}\n        </ExtendedData>` : '';
+  const seen = new Set<string>();
+  const items: string[] = [];
+  for (const [k, v] of rows) {
+    const cleanKey = stripInvalidXmlChars(k).trim();
+    const cleanVal = stripInvalidXmlChars(v).trim();
+    if (!cleanKey || !cleanVal) continue;
+    const lower = cleanKey.toLowerCase();
+    if (seen.has(lower)) continue;
+    seen.add(lower);
+    items.push(
+      `          <Data name="${escapeXml(cleanKey)}"><value>${escapeXml(cleanVal)}</value></Data>`
+    );
+  }
+  return items.length > 0 ? `        <ExtendedData>\n${items.join('\n')}\n        </ExtendedData>` : '';
 }
 
 async function deliverExportFile(
@@ -312,7 +349,7 @@ async function fetchSelectedLines(lineIds?: string[]): Promise<TransmissionLine[
 async function buildLineFolderXml(
   line: TransmissionLine,
   opts: ExportOptions
-): Promise<string> {
+): Promise<{ stylesXml: string; folderXml: string }> {
   const db = await getDb();
   const towers = opts.includeTowers ? await getTowersForLine(line.id) : [];
   const plyRows = opts.includePaths
@@ -331,52 +368,53 @@ async function buildLineFolderXml(
   const lineColorKml = cssHexToKmlColor(line.color, 'ff');
   const polyFillKml = cssHexToKmlColor(line.color, '44');
 
-  const styleIdLine = `style_line_${line.id}`;
-  const styleIdTower = `style_twr_${line.id}`;
-  const styleIdAngle = `style_ang_${line.id}`;
-  const styleIdCross = `style_crs_${line.id}`;
-  const styleIdSub = `style_sub_${line.id}`;
-  const styleIdPoly = `style_poly_${line.id}`;
+  const safeId = safeXmlId(line.id);
+  const styleIdLine = `style_line_${safeId}`;
+  const styleIdTower = `style_twr_${safeId}`;
+  const styleIdAngle = `style_ang_${safeId}`;
+  const styleIdCross = `style_crs_${safeId}`;
+  const styleIdSub = `style_sub_${safeId}`;
+  const styleIdPoly = `style_poly_${safeId}`;
 
-  const stylesXml = `      <Style id="${styleIdLine}">
-        <LineStyle><color>${lineColorKml}</color><width>5</width></LineStyle>
-      </Style>
-      <Style id="${styleIdTower}">
-        <IconStyle>
-          <color>${lineColorKml}</color>
-          <scale>1.0</scale>
-          <Icon><href>https://maps.google.com/mapfiles/kml/shapes/placemark_circle.png</href></Icon>
-        </IconStyle>
-        <LabelStyle><color>ffffffff</color><scale>0.9</scale></LabelStyle>
-      </Style>
-      <Style id="${styleIdAngle}">
-        <IconStyle>
-          <color>ffed3a7c</color>
-          <scale>1.05</scale>
-          <Icon><href>https://maps.google.com/mapfiles/kml/shapes/target.png</href></Icon>
-        </IconStyle>
-        <LabelStyle><color>ffffffff</color><scale>0.9</scale></LabelStyle>
-      </Style>
-      <Style id="${styleIdCross}">
-        <IconStyle>
-          <color>ff0677d9</color>
-          <scale>1.05</scale>
-          <Icon><href>https://maps.google.com/mapfiles/kml/shapes/caution.png</href></Icon>
-        </IconStyle>
-        <LabelStyle><color>ff00e5ff</color><scale>0.9</scale></LabelStyle>
-      </Style>
-      <Style id="${styleIdSub}">
-        <IconStyle>
-          <color>ff00ffff</color>
-          <scale>1.25</scale>
-          <Icon><href>https://maps.google.com/mapfiles/kml/shapes/square.png</href></Icon>
-        </IconStyle>
-        <LabelStyle><color>ff00ffff</color><scale>1.05</scale></LabelStyle>
-      </Style>
-      <Style id="${styleIdPoly}">
-        <LineStyle><color>${lineColorKml}</color><width>3</width></LineStyle>
-        <PolyStyle><color>${polyFillKml}</color></PolyStyle>
-      </Style>`;
+  const stylesXml = `    <Style id="${styleIdLine}">
+      <LineStyle><color>${lineColorKml}</color><width>5</width></LineStyle>
+    </Style>
+    <Style id="${styleIdTower}">
+      <IconStyle>
+        <color>${lineColorKml}</color>
+        <scale>1.0</scale>
+        <Icon><href>https://maps.google.com/mapfiles/kml/shapes/placemark_circle.png</href></Icon>
+      </IconStyle>
+      <LabelStyle><color>ffffffff</color><scale>0.9</scale></LabelStyle>
+    </Style>
+    <Style id="${styleIdAngle}">
+      <IconStyle>
+        <color>ffed3a7c</color>
+        <scale>1.05</scale>
+        <Icon><href>https://maps.google.com/mapfiles/kml/shapes/target.png</href></Icon>
+      </IconStyle>
+      <LabelStyle><color>ffffffff</color><scale>0.9</scale></LabelStyle>
+    </Style>
+    <Style id="${styleIdCross}">
+      <IconStyle>
+        <color>ff0677d9</color>
+        <scale>1.05</scale>
+        <Icon><href>https://maps.google.com/mapfiles/kml/shapes/caution.png</href></Icon>
+      </IconStyle>
+      <LabelStyle><color>ff00e5ff</color><scale>0.9</scale></LabelStyle>
+    </Style>
+    <Style id="${styleIdSub}">
+      <IconStyle>
+        <color>ff00ffff</color>
+        <scale>1.25</scale>
+        <Icon><href>https://maps.google.com/mapfiles/kml/shapes/square.png</href></Icon>
+      </IconStyle>
+      <LabelStyle><color>ff00ffff</color><scale>1.05</scale></LabelStyle>
+    </Style>
+    <Style id="${styleIdPoly}">
+      <LineStyle><color>${lineColorKml}</color><width>3</width></LineStyle>
+      <PolyStyle><color>${polyFillKml}</color></PolyStyle>
+    </Style>`;
 
   const polyMarks: string[] = [];
   for (const p of plyRows) {
@@ -386,14 +424,16 @@ async function buildLineFolderXml(
     } catch {
       coords = [];
     }
-    if (coords.length < 2) continue;
-    const coordStr = coords
+    const validCoords = coords.filter((c) => c && isValidCoord(c.latitude, c.longitude));
+    if (validCoords.length < 2) continue;
+    const coordStr = validCoords
       .map((c) => `${c.longitude.toFixed(6)},${c.latitude.toFixed(6)},0`)
       .join(' ');
     polyMarks.push(`      <Placemark>
         <name>${escapeXml(p.name || `${line.name} Path`)}</name>
+        <visibility>1</visibility>
         <styleUrl>#${styleIdLine}</styleUrl>
-        <LineString><tessellate>1</tessellate><coordinates>${coordStr}</coordinates></LineString>
+        <LineString><tessellate>1</tessellate><altitudeMode>clampToGround</altitudeMode><coordinates>${coordStr}</coordinates></LineString>
       </Placemark>`);
   }
 
@@ -405,8 +445,9 @@ async function buildLineFolderXml(
     } catch {
       coords = [];
     }
-    if (coords.length < 3) continue;
-    const ring = [...coords];
+    const validCoords = coords.filter((c) => c && isValidCoord(c.latitude, c.longitude));
+    if (validCoords.length < 3) continue;
+    const ring = [...validCoords];
     const first = ring[0];
     const last = ring[ring.length - 1];
     if (first.latitude !== last.latitude || first.longitude !== last.longitude) {
@@ -417,32 +458,36 @@ async function buildLineFolderXml(
       .join(' ');
     boundaryMarks.push(`      <Placemark>
         <name>${escapeXml(pg.name || `${line.name} Boundary`)}</name>
+        <visibility>1</visibility>
         <styleUrl>#${styleIdPoly}</styleUrl>
-        <Polygon><outerBoundaryIs><LinearRing><coordinates>${coordStr}</coordinates></LinearRing></outerBoundaryIs></Polygon>
+        <Polygon><tessellate>1</tessellate><altitudeMode>clampToGround</altitudeMode><outerBoundaryIs><LinearRing><coordinates>${coordStr}</coordinates></LinearRing></outerBoundaryIs></Polygon>
       </Placemark>`);
   }
 
-  const towerMarks = towers.map((t) => {
-    const fullLabel = formatTowerLabel(t, opts.labelStyle);
-    const pairs = buildTowerSpecPairs(line, t);
-    const styleId =
-      t.category === 'substation'
-        ? styleIdSub
-        : t.category === 'crossing'
-          ? styleIdCross
-          : t.category === 'angle_point'
-            ? styleIdAngle
-            : styleIdTower;
-    const descXml = opts.includeHtmlTable
-      ? `        <description>${buildDescriptionHtmlTable(pairs)}</description>\n`
-      : `        <description>${escapeXml(buildPlainTextDescription(pairs))}</description>\n`;
-    const extXml = opts.includeExtendedData ? `${buildExtendedDataXml(pairs)}\n` : '';
-    return `      <Placemark>
+  const towerMarks = towers
+    .filter((t) => isValidCoord(t.latitude, t.longitude))
+    .map((t) => {
+      const fullLabel = formatTowerLabel(t, opts.labelStyle);
+      const pairs = buildTowerSpecPairs(line, t);
+      const styleId =
+        t.category === 'substation'
+          ? styleIdSub
+          : t.category === 'crossing'
+            ? styleIdCross
+            : t.category === 'angle_point'
+              ? styleIdAngle
+              : styleIdTower;
+      const descXml = opts.includeHtmlTable
+        ? `        <description>${buildDescriptionHtmlTable(pairs)}</description>\n`
+        : `        <description>${escapeXml(buildPlainTextDescription(pairs))}</description>\n`;
+      const extXml = opts.includeExtendedData ? `${buildExtendedDataXml(pairs)}\n` : '';
+      return `      <Placemark>
         <name>${escapeXml(fullLabel)}</name>
+        <visibility>1</visibility>
         <styleUrl>#${styleId}</styleUrl>
-${descXml}${extXml}        <Point><coordinates>${t.longitude.toFixed(6)},${t.latitude.toFixed(6)},${(t.elevationM ?? 0).toFixed(1)}</coordinates></Point>
+${descXml}${extXml}        <Point><altitudeMode>clampToGround</altitudeMode><coordinates>${t.longitude.toFixed(6)},${t.latitude.toFixed(6)},0</coordinates></Point>
       </Placemark>`;
-  });
+    });
 
   const fullFolderName = `${line.voltageLabel}${
     line.circuitType !== 'UNKNOWN' ? ` ${line.circuitType}` : ''
@@ -450,20 +495,23 @@ ${descXml}${extXml}        <Point><coordinates>${t.longitude.toFixed(6)},${t.lat
 
   const subFolders: string[] = [];
   if (polyMarks.length > 0) {
-    subFolders.push(`      <Folder>\n        <name>Line Path &amp; Corridor (${polyMarks.length})</name>\n${polyMarks.join('\n')}\n      </Folder>`);
+    subFolders.push(`      <Folder>\n        <name>Line Path &amp; Corridor (${polyMarks.length})</name>\n        <open>1</open>\n${polyMarks.join('\n')}\n      </Folder>`);
   }
   if (boundaryMarks.length > 0) {
-    subFolders.push(`      <Folder>\n        <name>Substations &amp; Boundaries (${boundaryMarks.length})</name>\n${boundaryMarks.join('\n')}\n      </Folder>`);
+    subFolders.push(`      <Folder>\n        <name>Substations &amp; Boundaries (${boundaryMarks.length})</name>\n        <open>1</open>\n${boundaryMarks.join('\n')}\n      </Folder>`);
   }
   if (towerMarks.length > 0) {
-    subFolders.push(`      <Folder>\n        <name>Towers (${towerMarks.length})</name>\n${towerMarks.join('\n')}\n      </Folder>`);
+    subFolders.push(`      <Folder>\n        <name>Towers (${towerMarks.length})</name>\n        <open>1</open>\n${towerMarks.join('\n')}\n      </Folder>`);
   }
 
-  return `    <Folder>
+  return {
+    stylesXml,
+    folderXml: `    <Folder>
       <name>${escapeXml(fullFolderName)}</name>
-${stylesXml}
+      <open>1</open>
 ${subFolders.join('\n')}
-    </Folder>`;
+    </Folder>`,
+  };
 }
 
 export async function buildKmlDocument(opts: ExportOptions): Promise<{ kml: string; itemCount: number; docName: string }> {
@@ -472,16 +520,28 @@ export async function buildKmlDocument(opts: ExportOptions): Promise<{ kml: stri
   const patrolLogs = opts.includePatrolLogs
     ? await getPatrolLogs({ limit: 1000 })
     : [];
-  const filteredPatrol = patrolLogs.filter((p) =>
-    matchesLineFilter(opts.lineIds, p.lineId)
+  const filteredPatrol = patrolLogs.filter(
+    (p) => matchesLineFilter(opts.lineIds, p.lineId) && isValidCoord(p.latitude, p.longitude)
   );
+  const validPlaces = places.filter((p) => isValidCoord(p.latitude, p.longitude));
 
+  const docStyles: string[] = [];
   const folders: string[] = [];
   for (const line of lines) {
-    folders.push(await buildLineFolderXml(line, opts));
+    const built = await buildLineFolderXml(line, opts);
+    docStyles.push(built.stylesXml);
+    folders.push(built.folderXml);
   }
 
   if (filteredPatrol.length > 0) {
+    docStyles.push(`    <Style id="style_patrol_log">
+      <IconStyle>
+        <color>ff2626dc</color>
+        <scale>1.0</scale>
+        <Icon><href>https://maps.google.com/mapfiles/kml/shapes/caution.png</href></Icon>
+      </IconStyle>
+      <LabelStyle><color>ffffffff</color><scale>0.85</scale></LabelStyle>
+    </Style>`);
     const marks = filteredPatrol.map((l) => {
       const pairs: [string, string][] = [
         ['Status', l.status],
@@ -492,18 +552,28 @@ export async function buildKmlDocument(opts: ExportOptions): Promise<{ kml: stri
         ['Remark', l.remark],
       ];
       return `      <Placemark>
-        <name>${escapeXml(`[${l.status}] Loc ${l.towerLocNo} — ${l.lineName}`)}</name>
+        <name>${escapeXml(`[${l.status}] Loc ${l.towerLocNo} - ${l.lineName}`)}</name>
+        <visibility>1</visibility>
+        <styleUrl>#style_patrol_log</styleUrl>
         <description>${opts.includeHtmlTable ? buildDescriptionHtmlTable(pairs) : escapeXml(buildPlainTextDescription(pairs))}</description>
-        <Point><coordinates>${l.longitude.toFixed(6)},${l.latitude.toFixed(6)},0</coordinates></Point>
+        <Point><altitudeMode>clampToGround</altitudeMode><coordinates>${l.longitude.toFixed(6)},${l.latitude.toFixed(6)},0</coordinates></Point>
       </Placemark>`;
     });
     folders.push(
-      `    <Folder>\n      <name>Patrol Inspection Logs (${filteredPatrol.length})</name>\n${marks.join('\n')}\n    </Folder>`
+      `    <Folder>\n      <name>Patrol Inspection Logs (${filteredPatrol.length})</name>\n      <open>0</open>\n${marks.join('\n')}\n    </Folder>`
     );
   }
 
-  if (places.length > 0) {
-    const marks = places.map((p) => {
+  if (validPlaces.length > 0) {
+    docStyles.push(`    <Style id="style_saved_place">
+      <IconStyle>
+        <color>ff0b9ef5</color>
+        <scale>1.05</scale>
+        <Icon><href>https://maps.google.com/mapfiles/kml/shapes/target.png</href></Icon>
+      </IconStyle>
+      <LabelStyle><color>ff93e8ff</color><scale>0.9</scale></LabelStyle>
+    </Style>`);
+    const marks = validPlaces.map((p) => {
       const pairs: [string, string][] = [
         ['Place Name', p.name],
         ['Category', p.category],
@@ -512,12 +582,14 @@ export async function buildKmlDocument(opts: ExportOptions): Promise<{ kml: stri
       ];
       return `      <Placemark>
         <name>${escapeXml(`${p.name} (${p.category})`)}</name>
+        <visibility>1</visibility>
+        <styleUrl>#style_saved_place</styleUrl>
         <description>${opts.includeHtmlTable ? buildDescriptionHtmlTable(pairs) : escapeXml(buildPlainTextDescription(pairs))}</description>
-        <Point><coordinates>${p.longitude.toFixed(6)},${p.latitude.toFixed(6)},${(p.elevationM ?? 0).toFixed(1)}</coordinates></Point>
+        <Point><altitudeMode>clampToGround</altitudeMode><coordinates>${p.longitude.toFixed(6)},${p.latitude.toFixed(6)},0</coordinates></Point>
       </Placemark>`;
     });
     folders.push(
-      `    <Folder>\n      <name>My Saved Places (${places.length})</name>\n${marks.join('\n')}\n    </Folder>`
+      `    <Folder>\n      <name>My Saved Places (${validPlaces.length})</name>\n      <open>0</open>\n${marks.join('\n')}\n    </Folder>`
     );
   }
 
@@ -529,14 +601,16 @@ export async function buildKmlDocument(opts: ExportOptions): Promise<{ kml: stri
 <kml xmlns="http://www.opengis.net/kml/2.2">
   <Document>
     <name>${escapeXml(docName)}</name>
+    <open>1</open>
     <description>Exported from GridTrace (POWERGRID Offline GIS). Compatible with Google Earth Mobile, Google Earth Pro, Google My Maps &amp; QGIS.</description>
+${docStyles.join('\n')}
 ${folders.join('\n')}
   </Document>
 </kml>`;
 
   return {
     kml,
-    itemCount: lines.length + places.length + filteredPatrol.length,
+    itemCount: lines.length + validPlaces.length + filteredPatrol.length,
     docName,
   };
 }

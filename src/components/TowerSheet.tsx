@@ -34,10 +34,6 @@ interface TowerSheetProps {
   userLocation: LatLng | null;
   onClose: () => void;
   onNavigateAdjacent: (direction: 'prev' | 'next') => void;
-  onPreviewRoute?: (tower: Tower) => Promise<void>;
-  hasActiveRoute?: boolean;
-  onClearRoute?: () => void;
-  routeSummary?: { distanceText: string; durationText: string } | null;
   onEditTower?: (tower: Tower) => void;
   onDeleteTower?: (tower: Tower) => void;
 }
@@ -57,10 +53,6 @@ export function TowerSheet({
   userLocation,
   onClose,
   onNavigateAdjacent,
-  onPreviewRoute,
-  hasActiveRoute,
-  onClearRoute,
-  routeSummary,
   onEditTower,
   onDeleteTower,
 }: TowerSheetProps) {
@@ -70,7 +62,6 @@ export function TowerSheet({
   const [saving, setSaving] = useState(false);
   const [recentLogs, setRecentLogs] = useState<PatrolLog[]>([]);
   const [copiedKey, setCopiedKey] = useState<'dd' | 'dms' | null>(null);
-  const [routeLoading, setRouteLoading] = useState(false);
   const [fetchedElevM, setFetchedElevM] = useState<number | null>(null);
   const [elevLoading, setElevLoading] = useState(false);
   const [showAllAttrs, setShowAllAttrs] = useState(false);
@@ -128,22 +119,6 @@ export function TowerSheet({
       Alert.alert('Save Failed', err?.message || 'Could not save patrol log.');
     } finally {
       setSaving(false);
-    }
-  };
-
-  const handleRouteToggle = async () => {
-    if (hasActiveRoute && onClearRoute) {
-      onClearRoute();
-      return;
-    }
-    if (!onPreviewRoute) return;
-    setRouteLoading(true);
-    try {
-      await onPreviewRoute(tower);
-    } catch (err: any) {
-      Alert.alert('Road Route Preview', err?.message || 'Unable to load driving route.');
-    } finally {
-      setRouteLoading(false);
     }
   };
 
@@ -357,7 +332,7 @@ export function TowerSheet({
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={styles.body}
           >
-            {/* Primary CTA */}
+            {/* Primary CTA: Open direct turn-by-turn navigation in Google Maps */}
             <TouchableOpacity
               onPress={() =>
                 launchGoogleMapsNavigation(
@@ -423,62 +398,25 @@ export function TowerSheet({
                 </Text>
               </TouchableOpacity>
 
-              {onPreviewRoute && (
-                <TouchableOpacity
-                  onPress={handleRouteToggle}
-                  disabled={routeLoading}
-                  style={[
-                    styles.actionTile,
-                    {
-                      backgroundColor: hasActiveRoute ? colors.infoSoft : colors.bg,
-                      borderColor: hasActiveRoute ? colors.primary : colors.border,
-                    },
-                  ]}
-                  activeOpacity={0.75}
-                >
-                  <View
-                    style={[
-                      styles.tileIconWrap,
-                      {
-                        backgroundColor: hasActiveRoute
-                          ? `${colors.primary}26`
-                          : colors.infoSoft,
-                      },
-                    ]}
-                  >
-                    {routeLoading ? (
-                      <ActivityIndicator size="small" color={colors.primary} />
-                    ) : (
-                      <Ionicons
-                        name={hasActiveRoute ? 'close-circle' : 'car'}
-                        size={18}
-                        color={colors.primary}
-                      />
-                    )}
-                  </View>
-                  <Text style={[styles.tileTitle, { color: colors.text }]} numberOfLines={1}>
-                    {hasActiveRoute ? 'Clear' : 'Road'}
-                  </Text>
-                  <Text style={[styles.tileSub, { color: colors.textMuted }]} numberOfLines={1}>
-                    {hasActiveRoute ? 'Active' : 'Preview'}
-                  </Text>
-                </TouchableOpacity>
-              )}
-            </View>
-
-            {routeSummary && hasActiveRoute && (
-              <View
+              <TouchableOpacity
+                onPress={() => copyText(ddText, 'dd')}
                 style={[
-                  styles.routeBanner,
-                  { backgroundColor: colors.infoSoft, borderColor: colors.primary },
+                  styles.actionTile,
+                  { backgroundColor: colors.bg, borderColor: colors.border },
                 ]}
+                activeOpacity={0.75}
               >
-                <Ionicons name="car" size={16} color={colors.primary} />
-                <Text style={[styles.routeBannerText, { color: colors.text }]}>
-                  Road Preview: {routeSummary.distanceText} · {routeSummary.durationText}
+                <View style={[styles.tileIconWrap, { backgroundColor: colors.infoSoft }]}>
+                  <Ionicons name={copiedKey === 'dd' ? 'checkmark' : 'copy-outline'} size={18} color={colors.primary} />
+                </View>
+                <Text style={[styles.tileTitle, { color: colors.text }]} numberOfLines={1}>
+                  {copiedKey === 'dd' ? 'Copied!' : 'Copy GPS'}
                 </Text>
-              </View>
-            )}
+                <Text style={[styles.tileSub, { color: colors.textMuted }]} numberOfLines={1}>
+                  DD Format
+                </Text>
+              </TouchableOpacity>
+            </View>
 
             {/* Distinct Edit & Delete Management Row */}
             {(onEditTower || onDeleteTower) && (
@@ -826,10 +764,15 @@ const styles = StyleSheet.create({
   },
   sheet: {
     maxHeight: '88%',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    borderTopWidth: 1,
+    borderTopLeftRadius: 30,
+    borderTopRightRadius: 30,
+    borderTopWidth: 1.5,
     paddingBottom: 18,
+    shadowColor: '#000',
+    shadowOpacity: 0.3,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: -8 },
+    elevation: 20,
   },
   handle: {
     width: 42,
@@ -910,7 +853,7 @@ const styles = StyleSheet.create({
   kpiPill: {
     paddingHorizontal: 11,
     paddingVertical: 7,
-    borderRadius: 12,
+    borderRadius: 16,
     borderWidth: 1,
     minWidth: 86,
   },
@@ -979,7 +922,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
     height: 50,
-    borderRadius: 13,
+    borderRadius: 16,
     marginBottom: 10,
   },
   primaryCtaText: {
@@ -998,7 +941,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: 11,
     paddingHorizontal: 6,
-    borderRadius: 13,
+    borderRadius: 16,
     borderWidth: 1,
     gap: 3,
   },
@@ -1036,7 +979,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 8,
     padding: 6,
-    borderRadius: 13,
+    borderRadius: 16,
     borderWidth: 1,
     marginBottom: 12,
   },
@@ -1054,7 +997,7 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   coordCard: {
-    borderRadius: 13,
+    borderRadius: 16,
     borderWidth: 1,
     paddingHorizontal: 13,
     paddingVertical: 10,
@@ -1100,7 +1043,7 @@ const styles = StyleSheet.create({
     marginBottom: 7,
   },
   table: {
-    borderRadius: 13,
+    borderRadius: 16,
     borderWidth: 1,
     overflow: 'hidden',
     marginBottom: 14,
@@ -1128,7 +1071,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   patrolBox: {
-    borderRadius: 13,
+    borderRadius: 16,
     borderWidth: 1,
     padding: 12,
     marginBottom: 14,
@@ -1168,14 +1111,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 7,
     height: 45,
-    borderRadius: 11,
+    borderRadius: 14,
   },
   saveTagText: {
     fontSize: 14,
     fontWeight: '800',
   },
   logItem: {
-    borderRadius: 11,
+    borderRadius: 14,
     borderWidth: 1,
     padding: 11,
     marginBottom: 7,
@@ -1218,7 +1161,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 13,
     paddingVertical: 12,
-    borderRadius: 12,
+    borderRadius: 16,
     borderWidth: 1,
   },
   attrToggleLeft: {

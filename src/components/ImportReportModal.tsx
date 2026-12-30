@@ -7,6 +7,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BrandLogo } from '@/src/components/BrandLogo';
 import { useTheme } from '@/src/context/ThemeContext';
@@ -40,7 +41,7 @@ export function ImportReportModal({
 
   return (
     <Modal visible animationType="fade" transparent onRequestClose={onClose}>
-      <View style={[styles.backdrop, { backgroundColor: colors.overlay }]}>
+      <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={[styles.backdrop, { backgroundColor: colors.overlay }]}>
         <View
           style={[
             styles.card,
@@ -297,7 +298,7 @@ export function ImportReportModal({
             </TouchableOpacity>
           </View>
         </View>
-      </View>
+      </SafeAreaView>
     </Modal>
   );
 }
@@ -309,9 +310,14 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   card: {
-    borderRadius: 20,
-    borderWidth: 1,
+    borderRadius: 28,
+    borderWidth: 1.25,
     padding: 16,
+    shadowColor: '#000',
+    shadowOpacity: 0.28,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 18,
     maxHeight: '86%',
   },
   header: {
@@ -343,7 +349,7 @@ const styles = StyleSheet.create({
   },
   statBox: {
     flex: 1,
-    borderRadius: 13,
+    borderRadius: 16,
     borderWidth: 1,
     paddingVertical: 10,
     alignItems: 'center',
@@ -379,7 +385,7 @@ const styles = StyleSheet.create({
   },
   item: {
     flexDirection: 'row',
-    borderRadius: 13,
+    borderRadius: 16,
     borderWidth: 1,
     overflow: 'hidden',
     marginBottom: 9,

@@ -3,7 +3,7 @@ import { Platform, StyleSheet, Text, View } from 'react-native';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import type { Feature, FeatureCollection, LineString, Point, Polygon } from 'geojson';
 
-import { ExpoGoPreviewMap } from '@/src/components/ExpoGoPreviewMap';
+import { LeafletMap } from '@/src/components/LeafletMap';
 import { getFreeMapStyle } from '@/src/constants/mapStyles';
 import { useTheme } from '@/src/context/ThemeContext';
 import {
@@ -56,18 +56,19 @@ interface TransmissionMapProps {
   initialZoom: number;
   mapType: MapLayerType;
   locationGranted: boolean;
+  userLocation?: LatLng | null;
   polylines: LinePolyline[];
   polygons: LinePolygon[];
   towers: Tower[];
   selectedTower: Tower | null;
   faultEstimate: FaultEstimate | null;
-  roadRouteCoords: LatLng[];
   measurePoints: LatLng[];
   savedPlaces: SavedPlace[];
   showCrosshair: boolean;
   showPolylines: boolean;
   showTowerLabels?: boolean;
   liteMapMode?: boolean;
+  surveyPreviewFrom?: LatLng | null;
   onCameraMove: (event: MapCameraMove) => void;
   onMarkerPress: (towerId: string) => void;
   onMapPress?: (coord: LatLng) => void;
@@ -90,12 +91,12 @@ const NativeMapLibreMap = React.memo(function NativeMapLibreMap({
   towers,
   selectedTower,
   faultEstimate,
-  roadRouteCoords,
   measurePoints,
   savedPlaces,
   showCrosshair,
   showPolylines,
   showTowerLabels = true,
+  surveyPreviewFrom = null,
   onCameraMove,
   onMarkerPress,
   onMapPress,
@@ -176,6 +177,25 @@ const NativeMapLibreMap = React.memo(function NativeMapLibreMap({
   const lineGeoJson = useMemo<FeatureCollection<LineString>>(() => {
     const features: Feature<LineString>[] = [];
 
+    if (surveyPreviewFrom) {
+      features.push({
+        type: 'Feature',
+        id: 'survey_preview_span',
+        properties: {
+          color: '#FDE047',
+          width: 4,
+          kind: 'survey',
+        },
+        geometry: {
+          type: 'LineString',
+          coordinates: [
+            [surveyPreviewFrom.longitude, surveyPreviewFrom.latitude],
+            lastStateRef.current.center,
+          ],
+        },
+      });
+    }
+
     if (showPolylines) {
       for (const p of polylines) {
         if (p.coordinates.length < 2) continue;
@@ -214,24 +234,8 @@ const NativeMapLibreMap = React.memo(function NativeMapLibreMap({
       });
     }
 
-    if (roadRouteCoords.length >= 2) {
-      features.push({
-        type: 'Feature',
-        id: 'road_route_preview',
-        properties: {
-          color: '#38BDF8',
-          width: 5,
-          kind: 'route',
-        },
-        geometry: {
-          type: 'LineString',
-          coordinates: roadRouteCoords.map((c) => [c.longitude, c.latitude]),
-        },
-      });
-    }
-
     return { type: 'FeatureCollection', features };
-  }, [polylines, showPolylines, faultEstimate, roadRouteCoords]);
+  }, [polylines, showPolylines, faultEstimate, surveyPreviewFrom]);
 
   // Tower, Substation & Crossing pins (GPU-rendered for crisp 60fps performance)
   const towersGeoJson = useMemo<FeatureCollection<Point>>(() => {
@@ -470,7 +474,7 @@ const NativeMapLibreMap = React.memo(function NativeMapLibreMap({
           bearing: 0,
         }}
         minZoom={3}
-        maxZoom={21}
+        maxZoom={19}
       />
 
       {/* Live GPS blue dot gated strictly behind granted runtime permission */}
@@ -813,9 +817,9 @@ export const TransmissionMap = React.memo(function TransmissionMap(props: Transm
     return <NativeMapLibreMap {...props} />;
   }
 
-  // Automatic Expo Go preview fallback so every non-native feature works immediately
+  // Use GPU-accelerated Leaflet 1.9.4 WebView map in Expo Go (60 FPS pan/pinch + Esri Z18!)
   if (Platform.OS === 'android' || isExpoGo) {
-    return <ExpoGoPreviewMap {...props} />;
+    return <LeafletMap {...props} />;
   }
 
   return (

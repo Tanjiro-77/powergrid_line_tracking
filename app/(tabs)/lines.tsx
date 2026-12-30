@@ -303,10 +303,12 @@ export default function LinesScreen() {
     >
       <View style={styles.header}>
         <BrandLogo size={38} />
-        <View style={{ flex: 1 }}>
-          <Text style={[styles.title, { color: colors.text }]}>Transmission Lines</Text>
-          <Text style={[styles.subtitle, { color: colors.textMuted }]}>
-            Offline corridors & Google Earth records
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
+            Lines
+          </Text>
+          <Text style={[styles.subtitle, { color: colors.textMuted }]} numberOfLines={1}>
+            {lines.length} offline corridors
           </Text>
         </View>
         <View style={styles.headerRight}>
@@ -314,12 +316,18 @@ export default function LinesScreen() {
             onPress={() => setHelpVisible(true)}
             style={[
               styles.iconPill,
-              { backgroundColor: colors.surface, borderColor: colors.border },
+              {
+                width: 36,
+                height: 36,
+                borderRadius: 18,
+                paddingHorizontal: 0,
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+              },
             ]}
             accessibilityLabel="Button Guide"
           >
-            <Ionicons name="help-circle-outline" size={18} color={colors.primary} />
-            <Text style={[styles.iconPillText, { color: colors.text }]}>Guide</Text>
+            <Ionicons name="help-circle-outline" size={19} color={colors.primary} />
           </TouchableOpacity>
           {lines.length > 0 && (
             <TouchableOpacity
@@ -337,7 +345,7 @@ export default function LinesScreen() {
             >
               <Ionicons
                 name={selectMode ? 'close-circle-outline' : 'checkbox-outline'}
-                size={17}
+                size={16}
                 color={selectMode ? '#FFFFFF' : colors.textSecondary}
               />
               <Text
@@ -346,69 +354,42 @@ export default function LinesScreen() {
                   { color: selectMode ? '#FFFFFF' : colors.text },
                 ]}
               >
-                {selectMode ? 'Done' : 'Manage'}
+                {selectMode ? 'Done' : 'Select'}
               </Text>
             </TouchableOpacity>
           )}
         </View>
       </View>
 
-      {/* KPI Summary Strip */}
-      <View style={styles.kpiStrip}>
-        <View
-          style={[
-            styles.kpiCard,
-            { backgroundColor: colors.surface, borderColor: colors.border },
-          ]}
-        >
-          <View style={[styles.kpiIconWrap, { backgroundColor: colors.infoSoft }]}>
-            <Ionicons name="git-branch-outline" size={14} color={colors.primary} />
-          </View>
+      {/* Unified Pro Titanium KPI Bar */}
+      <View
+        style={[
+          styles.kpiStrip,
+          { backgroundColor: colors.surface, borderColor: colors.border },
+        ]}
+      >
+        <View style={{ flex: 1, alignItems: 'center' }}>
           <Text style={[styles.kpiValue, { color: colors.text }]} numberOfLines={1}>
             {lines.length}
           </Text>
           <Text style={[styles.kpiLabel, { color: colors.textMuted }]}>Lines</Text>
         </View>
-
-        <View
-          style={[
-            styles.kpiCard,
-            { backgroundColor: colors.surface, borderColor: colors.border },
-          ]}
-        >
-          <View style={[styles.kpiIconWrap, { backgroundColor: towersBg }]}>
-            <Ionicons name="radio-outline" size={14} color={towersAccent} />
-          </View>
+        <View style={{ width: StyleSheet.hairlineWidth, backgroundColor: colors.border, alignSelf: 'stretch' }} />
+        <View style={{ flex: 1, alignItems: 'center' }}>
           <Text style={[styles.kpiValue, { color: colors.text }]} numberOfLines={1}>
             {totalTowers}
           </Text>
           <Text style={[styles.kpiLabel, { color: colors.textMuted }]}>Towers</Text>
         </View>
-
-        <View
-          style={[
-            styles.kpiCard,
-            { backgroundColor: colors.surface, borderColor: colors.border },
-          ]}
-        >
-          <View style={[styles.kpiIconWrap, { backgroundColor: colors.warningSoft }]}>
-            <Ionicons name="resize-outline" size={14} color={colors.warning} />
-          </View>
-          <Text style={[styles.kpiValue, { color: colors.text }]} numberOfLines={1}>
+        <View style={{ width: StyleSheet.hairlineWidth, backgroundColor: colors.border, alignSelf: 'stretch' }} />
+        <View style={{ flex: 1, alignItems: 'center' }}>
+          <Text style={[styles.kpiValue, { color: colors.primary }]} numberOfLines={1}>
             {totalKm.toFixed(1)}
           </Text>
-          <Text style={[styles.kpiLabel, { color: colors.textMuted }]}>Total km</Text>
+          <Text style={[styles.kpiLabel, { color: colors.textMuted }]}>km</Text>
         </View>
-
-        <View
-          style={[
-            styles.kpiCard,
-            { backgroundColor: colors.surface, borderColor: colors.border },
-          ]}
-        >
-          <View style={[styles.kpiIconWrap, { backgroundColor: colors.successSoft }]}>
-            <Ionicons name="eye-outline" size={14} color={colors.success} />
-          </View>
+        <View style={{ width: StyleSheet.hairlineWidth, backgroundColor: colors.border, alignSelf: 'stretch' }} />
+        <View style={{ flex: 1, alignItems: 'center' }}>
           <Text style={[styles.kpiValue, { color: colors.success }]} numberOfLines={1}>
             {visibleCount}
           </Text>
@@ -432,7 +413,7 @@ export default function LinesScreen() {
             <Text style={[styles.importBtnText, { color: colors.primaryText }]}>
               Import .KML / .KMZ Files (15+)
             </Text>
-            <Text style={[styles.importBtnSub, { color: 'rgba(255,255,255,0.85)' }]}>
+            <Text style={[styles.importBtnSub, { color: colors.primaryText, opacity: 0.82 }]}>
               Supports .KML, .KMZ, .GeoJSON &amp; .GPX offline
             </Text>
           </View>
@@ -865,13 +846,11 @@ export default function LinesScreen() {
                       <View
                         style={[styles.actionPill, { backgroundColor: colors.infoSoft }]}
                       >
-                        <Ionicons name="map-outline" size={16} color={colors.primary} />
+                        <Ionicons name="map-outline" size={15} color={colors.primary} />
                       </View>
                       <Text
                         style={[styles.cardActionText, { color: colors.primary }]}
                         numberOfLines={1}
-                        adjustsFontSizeToFit
-                        minimumFontScale={0.82}
                       >
                         Map
                       </Text>
@@ -881,13 +860,11 @@ export default function LinesScreen() {
                       style={styles.cardAction}
                     >
                       <View style={[styles.actionPill, { backgroundColor: towersBg }]}>
-                        <Ionicons name="list-outline" size={16} color={towersAccent} />
+                        <Ionicons name="list-outline" size={15} color={towersAccent} />
                       </View>
                       <Text
                         style={[styles.cardActionText, { color: towersAccent }]}
                         numberOfLines={1}
-                        adjustsFontSizeToFit
-                        minimumFontScale={0.82}
                       >
                         Towers
                       </Text>
@@ -902,91 +879,45 @@ export default function LinesScreen() {
                       <View
                         style={[styles.actionPill, { backgroundColor: colors.successSoft }]}
                       >
-                        <Ionicons name="download-outline" size={16} color={colors.success} />
+                        <Ionicons name="download-outline" size={15} color={colors.success} />
                       </View>
                       <Text
                         style={[styles.cardActionText, { color: colors.success }]}
                         numberOfLines={1}
-                        adjustsFontSizeToFit
-                        minimumFontScale={0.82}
                       >
                         Export
                       </Text>
                     </TouchableOpacity>
                     <TouchableOpacity
-                      onPress={() => openEditModal(item)}
+                      onPress={() =>
+                        Alert.alert(item.name, 'Choose an action for this line:', [
+                          { text: 'Edit Details', onPress: () => openEditModal(item) },
+                          { text: 'Line Stats', onPress: () => setAnalyticsLineId(item.id) },
+                          { text: 'Replace File', onPress: () => handleReplaceFile(item) },
+                          {
+                            text: 'Delete Line',
+                            style: 'destructive',
+                            onPress: () => handleDeleteLine(item),
+                          },
+                          { text: 'Cancel', style: 'cancel' },
+                        ])
+                      }
                       style={styles.cardAction}
                     >
                       <View
                         style={[styles.actionPill, { backgroundColor: colors.surfaceAlt }]}
                       >
-                        <Ionicons name="create-outline" size={16} color={colors.textSecondary} />
+                        <Ionicons
+                          name="ellipsis-horizontal"
+                          size={15}
+                          color={colors.textSecondary}
+                        />
                       </View>
                       <Text
                         style={[styles.cardActionText, { color: colors.textSecondary }]}
                         numberOfLines={1}
-                        adjustsFontSizeToFit
-                        minimumFontScale={0.82}
                       >
-                        Edit
-                      </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      onPress={() => handleReplaceFile(item)}
-                      style={styles.cardAction}
-                    >
-                      <View
-                        style={[styles.actionPill, { backgroundColor: colors.warningSoft }]}
-                      >
-                        <Ionicons
-                          name="swap-horizontal-outline"
-                          size={16}
-                          color={colors.warning}
-                        />
-                      </View>
-                      <Text
-                        style={[styles.cardActionText, { color: colors.warning }]}
-                        numberOfLines={1}
-                        adjustsFontSizeToFit
-                        minimumFontScale={0.82}
-                      >
-                        Replace
-                      </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      onPress={() => setAnalyticsLineId(item.id)}
-                      style={styles.cardAction}
-                    >
-                      <View
-                        style={[styles.actionPill, { backgroundColor: colors.infoSoft }]}
-                      >
-                        <Ionicons name="stats-chart-outline" size={16} color={colors.info} />
-                      </View>
-                      <Text
-                        style={[styles.cardActionText, { color: colors.info }]}
-                        numberOfLines={1}
-                        adjustsFontSizeToFit
-                        minimumFontScale={0.82}
-                      >
-                        Stats
-                      </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      onPress={() => handleDeleteLine(item)}
-                      style={styles.cardAction}
-                    >
-                      <View
-                        style={[styles.actionPill, { backgroundColor: colors.dangerSoft }]}
-                      >
-                        <Ionicons name="trash-outline" size={16} color={colors.danger} />
-                      </View>
-                      <Text
-                        style={[styles.cardActionText, { color: colors.danger }]}
-                        numberOfLines={1}
-                        adjustsFontSizeToFit
-                        minimumFontScale={0.82}
-                      >
-                        Delete
+                        More
                       </Text>
                     </TouchableOpacity>
                   </View>
@@ -1351,7 +1282,7 @@ export default function LinesScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1 },
+  root: { flex: 1, overflow: 'hidden' },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1376,26 +1307,12 @@ const styles = StyleSheet.create({
   subtitle: { fontSize: 12, fontWeight: '600', marginTop: 1 },
   kpiStrip: {
     flexDirection: 'row',
-    gap: 8,
-    paddingHorizontal: 16,
+    alignItems: 'center',
+    marginHorizontal: 16,
     marginBottom: 10,
-  },
-  kpiCard: {
-    flex: 1,
-    borderRadius: 14,
+    paddingVertical: 10,
+    borderRadius: 16,
     borderWidth: 1,
-    paddingVertical: 9,
-    paddingHorizontal: 6,
-    alignItems: 'center',
-    gap: 3,
-  },
-  kpiIconWrap: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 1,
   },
   kpiValue: { fontSize: 16, fontWeight: '900', lineHeight: 19 },
   kpiLabel: { fontSize: 10.5, fontWeight: '700' },
@@ -1406,9 +1323,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 10,
-    height: 52,
-    borderRadius: 14,
-    paddingHorizontal: 14,
+    height: 54,
+    borderRadius: 18,
+    paddingHorizontal: 16,
+    elevation: 4,
+    shadowColor: '#000',
+    shadowOpacity: 0.16,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
   },
   importBtnText: { fontSize: 14.5, fontWeight: '800' },
   importBtnSub: { fontSize: 11, fontWeight: '600' },
@@ -1418,7 +1340,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 5,
     height: 40,
-    borderRadius: 12,
+    borderRadius: 16,
     borderWidth: 1,
     paddingHorizontal: 8,
   },
@@ -1444,10 +1366,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    height: 40,
-    borderRadius: 12,
+    height: 44,
+    borderRadius: 22,
     borderWidth: 1,
-    paddingHorizontal: 11,
+    paddingHorizontal: 14,
   },
   searchInput: {
     flex: 1,
@@ -1475,7 +1397,7 @@ const styles = StyleSheet.create({
   bulkBar: {
     marginHorizontal: 16,
     marginTop: 8,
-    borderRadius: 14,
+    borderRadius: 18,
     borderWidth: 1.5,
     padding: 10,
     gap: 8,
@@ -1502,16 +1424,21 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     paddingHorizontal: 11,
     paddingVertical: 7,
-    borderRadius: 11,
+    borderRadius: 14,
     borderWidth: 1,
   },
   infoText: { flex: 1, fontSize: 11, lineHeight: 14.5 },
-  listContent: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 24 },
+  listContent: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 28 },
   card: {
     flexDirection: 'row',
-    borderRadius: 15,
+    borderRadius: 22,
     overflow: 'hidden',
-    marginBottom: 11,
+    marginBottom: 12,
+    elevation: 6,
+    shadowColor: '#000',
+    shadowOpacity: 0.16,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
   },
   swatchBar: { width: 6 },
   cardBody: { flex: 1 },
@@ -1535,23 +1462,22 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 4,
     paddingVertical: 8,
-    gap: 2,
   },
   cardAction: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 3,
-    paddingHorizontal: 1,
+    paddingVertical: 2,
   },
   actionPill: {
     width: 30,
-    height: 28,
-    borderRadius: 14,
+    height: 30,
+    borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  cardActionText: { fontSize: 9.5, fontWeight: '800' },
+  cardActionText: { fontSize: 11, fontWeight: '700' },
   emptyCard: {
     borderWidth: 1,
     borderStyle: 'dashed',
@@ -1591,13 +1517,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 11,
     padding: 11,
-    borderRadius: 13,
+    borderRadius: 16,
     borderWidth: 1,
   },
   qsNum: {
     width: 28,
     height: 28,
-    borderRadius: 14,
+    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1607,7 +1533,7 @@ const styles = StyleSheet.create({
   qsStepSub: { fontSize: 11.5, lineHeight: 15.5, marginTop: 1 },
   qsHint: { fontSize: 11.5, fontWeight: '600', marginTop: 12, textAlign: 'center' },
   modalBackdrop: { flex: 1, justifyContent: 'center', padding: 16 },
-  modalCard: { borderRadius: 20, borderWidth: 1, padding: 16, maxHeight: '90%' },
+  modalCard: { borderRadius: 20, borderWidth: 1, padding: 16, maxHeight: '88%' },
   modalHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1625,7 +1551,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   formGroup: {
-    borderRadius: 14,
+    borderRadius: 18,
     borderWidth: 1,
     padding: 12,
     marginBottom: 10,
@@ -1643,7 +1569,7 @@ const styles = StyleSheet.create({
   },
   modalInput: {
     borderWidth: 1,
-    borderRadius: 11,
+    borderRadius: 14,
     paddingHorizontal: 12,
     height: 42,
     fontSize: 13.5,

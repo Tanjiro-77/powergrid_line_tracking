@@ -18,6 +18,7 @@ import { ExportModal } from '@/src/components/ExportModal';
 import { showGridToast } from '@/src/components/GridToast';
 import { HelpGuideModal } from '@/src/components/HelpGuideModal';
 import { WelcomeTourModal } from '@/src/components/WelcomeTourModal';
+import { AppLanguage, getUiStrings } from '@/src/constants/i18n';
 import { ThemeMode } from '@/src/constants/theme';
 import { useGrid } from '@/src/context/GridContext';
 import { useSettings } from '@/src/context/SettingsContext';
@@ -26,6 +27,13 @@ import { clearAllAppData, deleteSampleLines } from '@/src/db/database';
 import { MapLayerType } from '@/src/types/grid';
 import type { ExportFormat, LabelStyle } from '@/src/utils/exporters';
 import { pickAndRestoreBackupJson } from '@/src/utils/importer';
+
+const LANG_OPTIONS: { key: AppLanguage; label: string }[] = [
+  { key: 'en', label: 'English' },
+  { key: 'hinglish', label: 'Hinglish' },
+  { key: 'hi', label: 'हिंदी' },
+];
+const RADIUS_OPTIONS = [50, 100, 200];
 
 type IoniconName = keyof typeof Ionicons.glyphMap;
 
@@ -36,11 +44,11 @@ const THEME_OPTIONS: { key: ThemeMode; label: string; icon: IoniconName }[] = [
 ];
 
 const GPS_ZOOM_OPTIONS: { value: number; label: string; sub: string; isDefault?: boolean }[] = [
-  { value: 17, label: '17x', sub: 'Area' },
-  { value: 18.5, label: '18.5x', sub: 'Street' },
-  { value: 19.5, label: '19.5x', sub: 'Ultra Close', isDefault: true },
-  { value: 20.5, label: '20.5x', sub: 'Tower' },
-  { value: 21, label: '21x', sub: 'Max' },
+  { value: 16, label: '16x', sub: 'Area' },
+  { value: 17, label: '17x', sub: 'Street' },
+  { value: 17.5, label: '17.5x', sub: 'Closer' },
+  { value: 18, label: '18x', sub: 'Sharp Max', isDefault: true },
+  { value: 19, label: '19x', sub: 'Tower' },
 ];
 
 const MAP_STYLE_OPTIONS: { key: MapLayerType; label: string; icon: IoniconName }[] = [
@@ -190,7 +198,7 @@ function ActionRow({
           backgroundColor: colors.dangerSoft,
           borderColor: `${colors.danger}55`,
           borderWidth: 1,
-          borderRadius: 12,
+          borderRadius: 16,
           paddingHorizontal: 11,
           paddingVertical: 10,
           marginTop: showDivider ? 8 : 2,
@@ -246,6 +254,7 @@ export default function SettingsScreen() {
   const [aboutVisible, setAboutVisible] = useState(false);
   const [exportVisible, setExportVisible] = useState(false);
   const [restoring, setRestoring] = useState(false);
+  const t = getUiStrings(settings.language);
 
   const stats = useMemo(() => {
     let totalTowers = 0;
@@ -285,7 +294,7 @@ export default function SettingsScreen() {
   const handleResetSettings = () => {
     Alert.alert(
       'Reset Settings to Default?',
-      'GPS zoom (19.5x), Hybrid map, Simple Field Mode, and export defaults will be restored. Your saved lines and towers are NOT affected.',
+      'GPS zoom (18x sharp max), Hybrid map, Simple Field Mode, and export defaults will be restored. Your saved lines and towers are NOT affected.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -615,6 +624,83 @@ export default function SettingsScreen() {
             onValueChange={(v) => updateSetting('keepScreenSimple', v)}
             showDivider
           />
+
+          <View style={[styles.divider, { backgroundColor: colors.border }]} />
+          <Text style={[styles.subLabel, { color: colors.text }]}>
+            App Language ({t.settingsTitle})
+          </Text>
+          <View style={styles.pillRow}>
+            {LANG_OPTIONS.map((opt) => {
+              const active = settings.language === opt.key;
+              return (
+                <TouchableOpacity
+                  key={opt.key}
+                  onPress={() => {
+                    updateSetting('language', opt.key);
+                    showGridToast(`Language: ${opt.label}`, 'success', 1500);
+                  }}
+                  style={[
+                    styles.equalPill,
+                    {
+                      backgroundColor: active ? colors.primary : colors.bg,
+                      borderColor: active ? colors.primary : pillBorder,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={{
+                      fontSize: 13,
+                      fontWeight: '800',
+                      color: active ? colors.primaryText : colors.text,
+                    }}
+                  >
+                    {opt.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          <View style={[styles.divider, { backgroundColor: colors.border }]} />
+          <ToggleRow
+            icon="radio-outline"
+            tint={colors.isDark ? '#34D399' : '#059669'}
+            label="Live Proximity Radar"
+            description="Vibrate & show toast when you walk/drive near a tower or crossing."
+            value={settings.proximityRadarEnabled}
+            onValueChange={(v) => updateSetting('proximityRadarEnabled', v)}
+          />
+          {settings.proximityRadarEnabled && (
+            <View style={[styles.pillRow, { marginTop: 8 }]}>
+              {RADIUS_OPTIONS.map((r) => {
+                const active = settings.proximityRadiusM === r;
+                return (
+                  <TouchableOpacity
+                    key={r}
+                    onPress={() => updateSetting('proximityRadiusM', r)}
+                    style={[
+                      styles.equalPill,
+                      {
+                        backgroundColor: active ? '#059669' : colors.bg,
+                        borderColor: active ? '#059669' : pillBorder,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 12.5,
+                        fontWeight: '800',
+                        color: active ? '#FFFFFF' : colors.text,
+                      }}
+                    >
+                      {r} m
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          )}
+
         </SectionCard>
 
         {/* 4. Default Export Preferences */}
@@ -823,12 +909,13 @@ export default function SettingsScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
+    overflow: 'hidden',
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 11,
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
     paddingTop: 10,
     paddingBottom: 10,
   },
@@ -847,7 +934,7 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   scrollContent: {
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
     paddingTop: 4,
     paddingBottom: 28,
     gap: 12,
@@ -856,10 +943,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    borderRadius: 18,
+    borderRadius: 20,
     borderWidth: 1,
-    paddingHorizontal: 13,
-    paddingVertical: 13,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    elevation: 4,
+    shadowColor: '#000',
+    shadowOpacity: 0.14,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 3 },
   },
   heroInfo: {
     flex: 1,
@@ -895,7 +987,7 @@ const styles = StyleSheet.create({
     gap: 4,
     paddingHorizontal: 10,
     paddingVertical: 7,
-    borderRadius: 11,
+    borderRadius: 14,
     borderWidth: 1,
   },
   heroAboutText: {
@@ -903,9 +995,14 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   sectionCard: {
-    borderRadius: 16,
+    borderRadius: 22,
     borderWidth: 1,
-    padding: 13,
+    padding: 14,
+    elevation: 6,
+    shadowColor: '#000',
+    shadowOpacity: 0.15,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
   },
   sectionHeader: {
     flexDirection: 'row',
@@ -977,7 +1074,7 @@ const styles = StyleSheet.create({
     gap: 5,
     height: 40,
     paddingHorizontal: 8,
-    borderRadius: 11,
+    borderRadius: 14,
     borderWidth: 1,
   },
   compactPill: {
@@ -988,7 +1085,7 @@ const styles = StyleSheet.create({
   formatPill: {
     paddingHorizontal: 11,
     height: 36,
-    borderRadius: 11,
+    borderRadius: 14,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1015,7 +1112,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: 8,
     paddingHorizontal: 4,
-    borderRadius: 11,
+    borderRadius: 14,
     borderWidth: 1,
   },
   zoomValue: {

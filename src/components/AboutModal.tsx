@@ -982,7 +982,7 @@ const styles = StyleSheet.create({
     gap: 9,
     paddingVertical: 11,
     paddingHorizontal: 11,
-    borderRadius: 14,
+    borderRadius: 18,
     borderWidth: 1,
   },
   quickLinkIcon: {
@@ -1008,7 +1008,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: 14,
     paddingVertical: 14,
-    borderRadius: 14,
+    borderRadius: 18,
     borderWidth: 1,
   },
   kpiItem: {
@@ -1051,7 +1051,7 @@ const styles = StyleSheet.create({
   bentoTile: {
     flex: 1,
     padding: 13,
-    borderRadius: 14,
+    borderRadius: 18,
     borderWidth: 1,
   },
   bentoIconWrap: {
@@ -1073,7 +1073,7 @@ const styles = StyleSheet.create({
   spotlightCard: {
     marginTop: 10,
     padding: 14,
-    borderRadius: 14,
+    borderRadius: 18,
     borderWidth: 1,
   },
   spotlightTitle: {
@@ -1109,7 +1109,7 @@ const styles = StyleSheet.create({
   },
   techCard: {
     padding: 13,
-    borderRadius: 14,
+    borderRadius: 18,
     borderWidth: 1,
   },
   techRole: {
@@ -1124,7 +1124,7 @@ const styles = StyleSheet.create({
   },
   feedbackCard: {
     padding: 13,
-    borderRadius: 14,
+    borderRadius: 18,
     borderWidth: 1,
   },
   catScroll: {

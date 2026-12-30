@@ -1,6 +1,7 @@
 import { DOMParser } from '@xmldom/xmldom';
 import * as DocumentPicker from 'expo-document-picker';
 import { Directory, File, Paths } from 'expo-file-system';
+import { Alert } from 'react-native';
 
 import { pickVoltageColor } from '@/src/constants/theme';
 import {
@@ -9,6 +10,7 @@ import {
   restoreFullBackupJson,
   saveParsedLine,
 } from '@/src/db/database';
+import { computeBackupDiff } from '@/src/utils/backupDiff';
 import {
   detectCircuitType,
   detectVoltage,
@@ -1174,6 +1176,22 @@ export async function pickAndRestoreBackupJson(
     payload = JSON.parse(rawText);
   } catch {
     throw new Error('Selected file is not valid JSON. Please pick a GridTrace Backup .json file.');
+  }
+
+  if (mode === 'merge') {
+    const diff = await computeBackupDiff(payload);
+    const confirmed = await new Promise<boolean>((resolve) => {
+      Alert.alert(
+        'Backup Merge Preview',
+        `File: ${fileName}\n\n• New Lines: ${diff.newLines}\n• Existing Lines (update): ${diff.existingLines}\n• New Patrol Logs: ${diff.newPatrolLogs}\n• New Saved Places: ${diff.newPlaces}\n• New Earth Ω Readings: ${diff.newEarthReadings}\n\nMerge these records into your device?`,
+        [
+          { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
+          { text: 'Merge Now', onPress: () => resolve(true) },
+        ],
+        { cancelable: true, onDismiss: () => resolve(false) }
+      );
+    });
+    if (!confirmed) return null;
   }
 
   const counts = await restoreFullBackupJson(payload, mode);

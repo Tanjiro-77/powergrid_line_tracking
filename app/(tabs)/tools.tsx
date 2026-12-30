@@ -14,10 +14,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AboutModal } from '@/src/components/AboutModal';
+import { BayContactsModal } from '@/src/components/BayContactsModal';
 import { BrandLogo } from '@/src/components/BrandLogo';
 import { ExportModal } from '@/src/components/ExportModal';
 import { showGridToast } from '@/src/components/GridToast';
 import { HelpGuideModal } from '@/src/components/HelpGuideModal';
+import { OfflineTilesModal } from '@/src/components/OfflineTilesModal';
 import { PowergridFieldHubModal } from '@/src/components/PowergridFieldHub';
 import { ShiftPermitLogModal } from '@/src/components/ShiftPermitLogModal';
 import {
@@ -26,6 +28,7 @@ import {
   TwflZoneConverterCard,
 } from '@/src/components/ToolsCalculators';
 import { TowerProfileModal } from '@/src/components/TowerProfileModal';
+import { TrackRecorderModal } from '@/src/components/TrackRecorderModal';
 import { WelcomeTourModal } from '@/src/components/WelcomeTourModal';
 import { useGrid } from '@/src/context/GridContext';
 import { useSettings } from '@/src/context/SettingsContext';
@@ -53,6 +56,7 @@ import {
   runCustomExport,
 } from '@/src/utils/exporters';
 import { estimateFaultLocation } from '@/src/utils/geo';
+import { exportPrintableHtmlReport } from '@/src/utils/htmlReport';
 import { pickAndRestoreBackupJson } from '@/src/utils/importer';
 import { buildGoogleMapsLink } from '@/src/utils/navigation';
 
@@ -101,6 +105,9 @@ export default function ToolsScreen() {
   const [tourVisible, setTourVisible] = useState(false);
   const [fieldHubVisible, setFieldHubVisible] = useState(false);
   const [permitLogVisible, setPermitLogVisible] = useState(false);
+  const [bayContactsVisible, setBayContactsVisible] = useState(false);
+  const [trackVisible, setTrackVisible] = useState(false);
+  const [offlineTilesVisible, setOfflineTilesVisible] = useState(false);
   const [profileLineId, setProfileLineId] = useState<string | null>(null);
   const profileLine = lines.find((l) => l.id === profileLineId) || null;
 
@@ -339,51 +346,58 @@ export default function ToolsScreen() {
       <View style={styles.header}>
         <View style={styles.headerTitleGroup}>
           <BrandLogo size={38} />
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.title, { color: colors.text }]}>POWERGRID Tools</Text>
-            <Text style={[styles.subtitle, { color: colors.textMuted }]}>
-              Offline O&M & TLMC field toolkit
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
+              Field Tools
+            </Text>
+            <Text style={[styles.subtitle, { color: colors.textMuted }]} numberOfLines={1}>
+              Offline POWERGRID toolkit
             </Text>
           </View>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
           <TouchableOpacity
             onPress={() => setAboutVisible(true)}
+            accessibilityLabel="About GridTrace"
             style={[
               styles.freeBadge,
               {
+                width: 38,
+                height: 38,
+                paddingHorizontal: 0,
+                paddingVertical: 0,
+                borderRadius: 19,
+                alignItems: 'center',
+                justifyContent: 'center',
                 backgroundColor: colors.surface,
                 borderWidth: 1,
                 borderColor: colors.border,
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 4,
               },
             ]}
           >
-            <Ionicons name="information-circle-outline" size={15} color={colors.primary} />
-            <Text style={[styles.freeBadgeText, { color: colors.text }]}>About</Text>
+            <Ionicons name="information-circle-outline" size={20} color={colors.primary} />
           </TouchableOpacity>
           <TouchableOpacity
             onPress={() => setHelpVisible(true)}
+            accessibilityLabel="Tools Help Guide"
             style={[
               styles.freeBadge,
               {
+                width: 38,
+                height: 38,
+                paddingHorizontal: 0,
+                paddingVertical: 0,
+                borderRadius: 19,
+                alignItems: 'center',
+                justifyContent: 'center',
                 backgroundColor: colors.surface,
                 borderWidth: 1,
                 borderColor: colors.border,
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 4,
               },
             ]}
           >
-            <Ionicons name="help-circle-outline" size={15} color={colors.primary} />
-            <Text style={[styles.freeBadgeText, { color: colors.text }]}>Guide</Text>
+            <Ionicons name="help-circle-outline" size={20} color={colors.primary} />
           </TouchableOpacity>
-          <View style={[styles.freeBadge, { backgroundColor: colors.successSoft }]}>
-            <Text style={[styles.freeBadgeText, { color: colors.success }]}>100% Free</Text>
-          </View>
         </View>
       </View>
 
@@ -723,6 +737,55 @@ export default function ToolsScreen() {
               </TouchableOpacity>
             </View>
 
+            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
+              <TouchableOpacity
+                onPress={() => setBayContactsVisible(true)}
+                style={[
+                  styles.card,
+                  {
+                    flex: 1,
+                    marginBottom: 0,
+                    backgroundColor: colors.surface,
+                    borderColor: colors.primary,
+                    padding: 12,
+                  },
+                ]}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                  <Ionicons name="call-outline" size={18} color={colors.primary} />
+                  <Text style={{ fontSize: 13, fontWeight: '900', color: colors.text }}>
+                    Bay & Call
+                  </Text>
+                </View>
+                <Text style={{ fontSize: 11, color: colors.textMuted }}>
+                  Bay No., Relay & Control Room
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => setTrackVisible(true)}
+                style={[
+                  styles.card,
+                  {
+                    flex: 1,
+                    marginBottom: 0,
+                    backgroundColor: colors.surface,
+                    borderColor: '#DC2626',
+                    padding: 12,
+                  },
+                ]}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                  <Ionicons name="radio-button-on" size={17} color="#DC2626" />
+                  <Text style={{ fontSize: 13, fontWeight: '900', color: colors.text }}>
+                    Road Track
+                  </Text>
+                </View>
+                <Text style={{ fontSize: 11, color: colors.textMuted }}>
+                  Record jeep route & export
+                </Text>
+              </TouchableOpacity>
+            </View>
+
             <View
               style={[
                 styles.card,
@@ -937,7 +1000,7 @@ export default function ToolsScreen() {
                 style={{
                   width: 42,
                   height: 42,
-                  borderRadius: 12,
+                  borderRadius: 16,
                   backgroundColor: colors.infoSoft,
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -998,6 +1061,86 @@ export default function ToolsScreen() {
               </View>
             </TouchableOpacity>
 
+            <TouchableOpacity
+              activeOpacity={0.88}
+              onPress={async () => {
+                try {
+                  await exportPrintableHtmlReport();
+                } catch (err: any) {
+                  Alert.alert('Report Error', err?.message || 'Could not generate report.');
+                }
+              }}
+              style={[
+                styles.card,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.primary,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 11,
+                },
+              ]}
+            >
+              <View
+                style={{
+                  width: 42,
+                  height: 42,
+                  borderRadius: 16,
+                  backgroundColor: colors.infoSoft,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Ionicons name="print-outline" size={21} color={colors.primary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.cardTitle, { color: colors.text }]}>
+                  Printable PDF / HTML Report
+                </Text>
+                <Text style={[styles.cardSub, { color: colors.textMuted, marginBottom: 0 }]}>
+                  Print via USB HP printer or save as PDF from Chrome
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.primary} />
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              activeOpacity={0.88}
+              onPress={() => setOfflineTilesVisible(true)}
+              style={[
+                styles.card,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: '#0891B2',
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 11,
+                },
+              ]}
+            >
+              <View
+                style={{
+                  width: 42,
+                  height: 42,
+                  borderRadius: 16,
+                  backgroundColor: colors.infoSoft,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Ionicons name="cloud-download-outline" size={21} color="#0891B2" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.cardTitle, { color: colors.text }]}>
+                  Offline Corridor Tile Cache
+                </Text>
+                <Text style={[styles.cardSub, { color: colors.textMuted, marginBottom: 0 }]}>
+                  Download free satellite/street tiles before zero-signal patrol
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color="#0891B2" />
+            </TouchableOpacity>
+
             <View
               style={[
                 styles.card,
@@ -1011,122 +1154,124 @@ export default function ToolsScreen() {
                 Opens directly in Google Earth, My Maps, Excel, or GPS apps
               </Text>
 
-              {[
-                {
-                  key: 'kmz' as const,
-                  ext: '.KMZ',
-                  subTag: 'EARTH',
-                  title: 'Google Earth Compressed',
-                  sub: 'Best & smallest · Google Earth Mobile/Pro, My Maps, QGIS',
-                  tint: '#059669',
-                },
-                {
-                  key: 'kml' as const,
-                  ext: '.KML',
-                  subTag: 'XML',
-                  title: 'Google Earth Standard',
-                  sub: 'Styled XML + HTML tables · Google Earth, My Maps, QGIS, ArcGIS',
-                  tint: '#0284C7',
-                },
-                {
-                  key: 'geojson' as const,
-                  ext: '.GEOJSON',
-                  subTag: 'WEB GIS',
-                  title: 'GeoJSON Feature Collection',
-                  sub: 'Google Earth Web, Google Maps Platform, geojson.io, QGIS',
-                  tint: '#7C3AED',
-                },
-                {
-                  key: 'gpx' as const,
-                  ext: '.GPX',
-                  subTag: 'GPS',
-                  title: 'GPS Exchange Format',
-                  sub: 'Waypoints & tracks · Google Earth Pro, Garmin, OsmAnd, Locus',
-                  tint: '#D97706',
-                },
-                {
-                  key: 'csv_towers' as const,
-                  ext: '.CSV',
-                  subTag: 'TOWERS',
-                  title: 'All Towers Spreadsheet',
-                  sub: 'Direct import into Google My Maps, Google Sheets & Excel',
-                  tint: '#2563EB',
-                },
-                {
-                  key: 'json' as const,
-                  ext: '.JSON',
-                  subTag: 'BACKUP',
-                  title: 'Full Offline Backup',
-                  sub: 'All lines, towers, patrol logs, saved places & earth Ω readings',
-                  tint: '#475569',
-                },
-                {
-                  key: 'patrol' as const,
-                  ext: '.CSV',
-                  subTag: 'PATROL',
-                  title: 'Patrol Logs Sheet',
-                  sub: 'All status tags, timestamps, coordinates & remarks',
-                  tint: '#0891B2',
-                },
-                {
-                  key: 'lines' as const,
-                  ext: '.CSV',
-                  subTag: 'LINES',
-                  title: 'Line Directory Sheet',
-                  sub: `${lines.length} imported lines with voltage, length & tower counts`,
-                  tint: '#3B82F6',
-                },
-                {
-                  key: 'places' as const,
-                  ext: '.CSV',
-                  subTag: 'PLACES',
-                  title: 'My Saved Places Sheet',
-                  sub: 'Approach roads, gates, material yards & fault spots',
-                  tint: '#F59E0B',
-                },
-                {
-                  key: 'earth' as const,
-                  ext: '.CSV',
-                  subTag: 'OHM Ω',
-                  title: 'Earth Resistance Log',
-                  sub: `${earthReadings.length} saved tower footing resistance (Ω) readings`,
-                  tint: '#DC2626',
-                },
-              ].map((item) => (
-                <TouchableOpacity
-                  key={item.key}
-                  onPress={() => exportAny(item.key)}
-                  style={[
-                    styles.exportRow,
-                    { backgroundColor: colors.bg, borderColor: colors.border },
-                  ]}
-                >
-                  <View
+              <View style={styles.exportGrid}>
+                {[
+                  {
+                    key: 'kmz' as const,
+                    ext: '.KMZ',
+                    title: 'Google Earth',
+                    sub: 'Best & smallest',
+                    tint: '#059669',
+                  },
+                  {
+                    key: 'kml' as const,
+                    ext: '.KML',
+                    title: 'Standard KML',
+                    sub: 'QGIS & ArcGIS',
+                    tint: '#0284C7',
+                  },
+                  {
+                    key: 'geojson' as const,
+                    ext: '.GEOJSON',
+                    title: 'Web GIS',
+                    sub: 'Maps & geojson.io',
+                    tint: '#7C3AED',
+                  },
+                  {
+                    key: 'gpx' as const,
+                    ext: '.GPX',
+                    title: 'GPS Track',
+                    sub: 'Garmin & OsmAnd',
+                    tint: '#D97706',
+                  },
+                  {
+                    key: 'csv_towers' as const,
+                    ext: '.CSV',
+                    title: 'Towers Sheet',
+                    sub: 'My Maps & Excel',
+                    tint: '#2563EB',
+                  },
+                  {
+                    key: 'json' as const,
+                    ext: '.JSON',
+                    title: 'Full Backup',
+                    sub: 'All offline data',
+                    tint: '#475569',
+                  },
+                  {
+                    key: 'patrol' as const,
+                    ext: '.CSV',
+                    title: 'Patrol Logs',
+                    sub: 'Status & remarks',
+                    tint: '#0891B2',
+                  },
+                  {
+                    key: 'lines' as const,
+                    ext: '.CSV',
+                    title: 'Lines List',
+                    sub: `${lines.length} saved lines`,
+                    tint: '#3B82F6',
+                  },
+                  {
+                    key: 'places' as const,
+                    ext: '.CSV',
+                    title: 'Saved Places',
+                    sub: 'Gates & yards',
+                    tint: '#F59E0B',
+                  },
+                  {
+                    key: 'earth' as const,
+                    ext: '.CSV',
+                    title: 'Earth Ω Log',
+                    sub: `${earthReadings.length} readings`,
+                    tint: '#DC2626',
+                  },
+                ].map((item) => (
+                  <TouchableOpacity
+                    key={item.key}
+                    onPress={() => exportAny(item.key)}
+                    activeOpacity={0.8}
                     style={[
-                      styles.extBadge,
-                      {
-                        backgroundColor: colors.isDark ? `${item.tint}2E` : `${item.tint}18`,
-                        borderColor: `${item.tint}55`,
-                      },
+                      styles.exportGridCard,
+                      { backgroundColor: colors.bg, borderColor: colors.border },
                     ]}
                   >
+                    <View style={styles.exportGridTop}>
+                      <View
+                        style={[
+                          styles.extBadge,
+                          {
+                            backgroundColor: colors.isDark ? `${item.tint}2E` : `${item.tint}18`,
+                            borderColor: `${item.tint}55`,
+                          },
+                        ]}
+                      >
+                        <Text
+                          numberOfLines={1}
+                          adjustsFontSizeToFit
+                          minimumFontScale={0.7}
+                          style={[styles.extBadgeText, { color: item.tint }]}
+                        >
+                          {item.ext}
+                        </Text>
+                      </View>
+                      <Ionicons name="share-outline" size={16} color={item.tint} />
+                    </View>
                     <Text
+                      style={[styles.expTitle, { color: colors.text }]}
                       numberOfLines={1}
-                      adjustsFontSizeToFit
-                      minimumFontScale={0.7}
-                      style={[styles.extBadgeText, { color: item.tint }]}
                     >
-                      {item.ext}
+                      {item.title}
                     </Text>
-                    <Text style={[styles.extBadgeSub, { color: item.tint }]}>{item.subTag}</Text>
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.expTitle, { color: colors.text }]}>{item.title}</Text>
-                    <Text style={[styles.expSub, { color: colors.textMuted }]}>{item.sub}</Text>
-                  </View>
-                  <Ionicons name="share-outline" size={19} color={item.tint} />
-                </TouchableOpacity>
-              ))}
+                    <Text
+                      style={[styles.expSub, { color: colors.textMuted }]}
+                      numberOfLines={1}
+                    >
+                      {item.sub}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
             </View>
 
             <View
@@ -1349,6 +1494,23 @@ export default function ToolsScreen() {
         lines={lines}
       />
 
+      <BayContactsModal
+        visible={bayContactsVisible}
+        onClose={() => setBayContactsVisible(false)}
+        lines={lines}
+      />
+
+      <TrackRecorderModal
+        visible={trackVisible}
+        onClose={() => setTrackVisible(false)}
+      />
+
+      <OfflineTilesModal
+        visible={offlineTilesVisible}
+        onClose={() => setOfflineTilesVisible(false)}
+        lines={lines}
+      />
+
       <TowerProfileModal
         visible={Boolean(profileLine)}
         line={profileLine}
@@ -1397,6 +1559,7 @@ export default function ToolsScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
+    overflow: 'hidden',
   },
   header: {
     flexDirection: 'row',
@@ -1425,7 +1588,7 @@ const styles = StyleSheet.create({
   freeBadge: {
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: 14,
+    borderRadius: 18,
   },
   freeBadgeText: {
     fontSize: 11.5,
@@ -1447,8 +1610,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 6,
     height: 38,
-    paddingHorizontal: 14,
-    borderRadius: 10,
+    paddingHorizontal: 15,
+    borderRadius: 19,
     borderWidth: 1,
   },
   subTabText: {
@@ -1460,10 +1623,15 @@ const styles = StyleSheet.create({
     paddingBottom: 28,
   },
   card: {
-    borderRadius: 14,
+    borderRadius: 22,
     borderWidth: 1,
     padding: 14,
     marginBottom: 12,
+    elevation: 6,
+    shadowColor: '#000',
+    shadowOpacity: 0.16,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
   },
   cardTitle: {
     fontSize: 16,
@@ -1483,7 +1651,7 @@ const styles = StyleSheet.create({
   dispatchIconWrap: {
     width: 40,
     height: 40,
-    borderRadius: 12,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1501,7 +1669,7 @@ const styles = StyleSheet.create({
   stepBadge: {
     width: 24,
     height: 24,
-    borderRadius: 12,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1566,7 +1734,7 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   ptwProgressCard: {
-    borderRadius: 12,
+    borderRadius: 16,
     borderWidth: 1,
     padding: 11,
     marginBottom: 12,
@@ -1589,7 +1757,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#059669',
     paddingHorizontal: 9,
     paddingVertical: 4,
-    borderRadius: 12,
+    borderRadius: 16,
   },
   allCheckedText: {
     color: '#FFFFFF',
@@ -1669,7 +1837,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
     height: 50,
-    borderRadius: 13,
+    borderRadius: 16,
   },
   ctaText: {
     color: '#FFFFFF',
@@ -1680,7 +1848,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    borderRadius: 12,
+    borderRadius: 16,
     borderWidth: 1,
     minHeight: 54,
     paddingVertical: 12,
@@ -1739,7 +1907,7 @@ const styles = StyleSheet.create({
   exportHeroIcon: {
     width: 46,
     height: 46,
-    borderRadius: 13,
+    borderRadius: 16,
     backgroundColor: 'rgba(255,255,255,0.2)',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1782,45 +1950,47 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     letterSpacing: 0.4,
   },
-  exportRow: {
+  exportGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 6,
+  },
+  exportGridCard: {
+    flexBasis: '47%',
+    flexGrow: 1,
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 10,
+    gap: 4,
+  },
+  exportGridTop: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    padding: 11,
-    marginTop: 8,
+    justifyContent: 'space-between',
+    marginBottom: 2,
   },
   extBadge: {
-    width: 68,
-    minHeight: 46,
-    borderRadius: 10,
+    minWidth: 46,
+    height: 24,
+    borderRadius: 7,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 4,
-    paddingVertical: 5,
+    paddingHorizontal: 6,
   },
   extBadgeText: {
-    fontSize: 12,
+    fontSize: 10,
     fontWeight: '900',
     letterSpacing: 0.3,
   },
-  extBadgeSub: {
-    fontSize: 8.5,
-    fontWeight: '800',
-    letterSpacing: 0.5,
-    marginTop: 1,
-    opacity: 0.85,
-  },
   expTitle: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '800',
   },
   expSub: {
-    fontSize: 11.5,
-    marginTop: 2,
-    lineHeight: 16,
+    fontSize: 11,
+    lineHeight: 14,
   },
   cleanupCard: {
     marginTop: 8,
@@ -1845,7 +2015,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    borderRadius: 11,
+    borderRadius: 14,
     borderWidth: 1,
     paddingHorizontal: 12,
     paddingVertical: 12,
@@ -1856,7 +2026,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 9,
-    borderRadius: 12,
+    borderRadius: 16,
     borderWidth: 1,
     paddingVertical: 11,
     paddingHorizontal: 14,
@@ -1872,7 +2042,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    borderRadius: 12,
+    borderRadius: 16,
     borderWidth: 1,
     paddingHorizontal: 11,
     paddingVertical: 9,

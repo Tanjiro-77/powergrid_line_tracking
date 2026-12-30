@@ -26,7 +26,9 @@ import {
   deletePatrolLog,
   deletePatrolLogsByStatus,
   getPatrolLogs,
+  getSetting,
   getTowersForLine,
+  setSetting,
   updatePatrolLog,
 } from '@/src/db/database';
 import { PatrolLog, PatrolStatus, Tower } from '@/src/types/grid';
@@ -43,6 +45,26 @@ export default function PatrolScreen() {
   const [statusFilter, setStatusFilter] = useState<'ALL' | PatrolStatus>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [helpVisible, setHelpVisible] = useState(false);
+  const [workflowMap, setWorkflowMap] = useState<Record<string, 'Open' | 'In Progress' | 'Resolved'>>({});
+
+  useEffect(() => {
+    getSetting('gridtrace_defect_states_v1')
+      .then((raw) => {
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') setWorkflowMap(parsed);
+      })
+      .catch(() => {});
+  }, []);
+
+  const cycleDefectState = async (logId: string) => {
+    const cur = workflowMap[logId] || 'Open';
+    const next: 'Open' | 'In Progress' | 'Resolved' =
+      cur === 'Open' ? 'In Progress' : cur === 'In Progress' ? 'Resolved' : 'Open';
+    const updated = { ...workflowMap, [logId]: next };
+    setWorkflowMap(updated);
+    await setSetting('gridtrace_defect_states_v1', JSON.stringify(updated));
+  };
 
   // Add / Edit patrol log modal
   const [editorOpen, setEditorOpen] = useState(false);
@@ -224,12 +246,14 @@ export default function PatrolScreen() {
       <View style={styles.header}>
         <View style={styles.headerTitleGroup}>
           <BrandLogo size={38} />
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.title, { color: colors.text }]}>Patrol Logs</Text>
-            <Text style={[styles.subtitle, { color: colors.textMuted }]}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
+              Patrol Logs
+            </Text>
+            <Text style={[styles.subtitle, { color: colors.textMuted }]} numberOfLines={1}>
               {hasActiveFilter
-                ? `Showing ${filteredLogs.length} of ${stats.total} records`
-                : `${stats.total} local field ${stats.total === 1 ? 'record' : 'records'}`}
+                ? `${filteredLogs.length} of ${stats.total} shown`
+                : `${stats.total} offline ${stats.total === 1 ? 'log' : 'logs'}`}
             </Text>
           </View>
         </View>
@@ -239,119 +263,75 @@ export default function PatrolScreen() {
             accessibilityLabel="Patrol help guide"
             style={[
               styles.headerBtn,
-              { backgroundColor: colors.surface, borderColor: colors.border },
+              {
+                width: 36,
+                paddingHorizontal: 0,
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+              },
             ]}
           >
-            <Ionicons name="help-circle-outline" size={18} color={colors.primary} />
+            <Ionicons name="help-circle-outline" size={19} color={colors.primary} />
           </TouchableOpacity>
           <TouchableOpacity
             onPress={handleExportAllCsv}
+            accessibilityLabel="Export patrol logs CSV"
             style={[
               styles.headerBtn,
-              { backgroundColor: colors.surface, borderColor: colors.border },
+              {
+                width: 36,
+                paddingHorizontal: 0,
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+              },
             ]}
           >
-            <Ionicons name="download-outline" size={16} color={colors.primary} />
-            <Text style={[styles.headerBtnText, { color: colors.text }]}>CSV</Text>
+            <Ionicons name="download-outline" size={18} color={colors.primary} />
           </TouchableOpacity>
           <TouchableOpacity
             onPress={openAddModal}
             style={[styles.headerBtn, styles.addHeaderBtn]}
           >
             <Ionicons name="add" size={18} color="#FFFFFF" />
-            <Text style={[styles.headerBtnText, { color: '#FFFFFF' }]}>Add Log</Text>
+            <Text style={[styles.headerBtnText, { color: '#FFFFFF' }]}>Log</Text>
           </TouchableOpacity>
         </View>
       </View>
 
-      {/* Live Patrol Summary Stats Strip */}
-      <View style={styles.statsStrip}>
+      {/* Unified Pro Titanium Patrol KPI Bar */}
+      <View
+        style={[
+          styles.statsStrip,
+          { backgroundColor: colors.surface, borderColor: colors.border },
+        ]}
+      >
         <TouchableOpacity
-          activeOpacity={0.8}
+          activeOpacity={0.75}
           onPress={() => setStatusFilter('ALL')}
-          style={[
-            styles.statCard,
-            {
-              backgroundColor: colors.surface,
-              borderColor: statusFilter === 'ALL' ? colors.primary : colors.border,
-            },
-          ]}
+          style={{ flex: 1, alignItems: 'center' }}
         >
-          <View style={[styles.statIconWrap, { backgroundColor: colors.infoSoft }]}>
-            <Ionicons name="clipboard-outline" size={16} color={colors.info} />
-          </View>
-          <View style={styles.statTextWrap}>
-            <Text style={[styles.statValue, { color: colors.text }]}>{stats.total}</Text>
-            <Text style={[styles.statLabel, { color: colors.textMuted }]}>Total</Text>
-          </View>
+          <Text style={[styles.statValue, { color: statusFilter === 'ALL' ? colors.primary : colors.text }]}>
+            {stats.total}
+          </Text>
+          <Text style={[styles.statLabel, { color: colors.textMuted }]}>Total</Text>
         </TouchableOpacity>
-
+        <View style={{ width: StyleSheet.hairlineWidth, backgroundColor: colors.border, alignSelf: 'stretch' }} />
         <TouchableOpacity
-          activeOpacity={0.8}
+          activeOpacity={0.75}
           onPress={() => setStatusFilter(statusFilter === 'OK' ? 'ALL' : 'OK')}
-          style={[
-            styles.statCard,
-            {
-              backgroundColor: colors.surface,
-              borderColor: statusFilter === 'OK' ? colors.success : colors.border,
-            },
-          ]}
+          style={{ flex: 1, alignItems: 'center' }}
         >
-          <View style={[styles.statIconWrap, { backgroundColor: colors.successSoft }]}>
-            <Ionicons name="checkmark-circle-outline" size={17} color={colors.success} />
-          </View>
-          <View style={styles.statTextWrap}>
-            <Text style={[styles.statValue, { color: colors.success }]}>{stats.ok}</Text>
-            <Text style={[styles.statLabel, { color: colors.textMuted }]}>OK</Text>
-          </View>
+          <Text style={[styles.statValue, { color: colors.success }]}>{stats.ok}</Text>
+          <Text style={[styles.statLabel, { color: colors.textMuted }]}>OK</Text>
         </TouchableOpacity>
-
-        <View
-          style={[
-            styles.statCard,
-            {
-              backgroundColor: stats.issues > 0 ? colors.dangerSoft : colors.surface,
-              borderColor: stats.issues > 0 ? colors.danger : colors.border,
-            },
-          ]}
-        >
-          <View
-            style={[
-              styles.statIconWrap,
-              {
-                backgroundColor:
-                  stats.issues > 0
-                    ? colors.isDark
-                      ? 'rgba(248, 113, 113, 0.2)'
-                      : 'rgba(220, 38, 38, 0.14)'
-                    : colors.surfaceAlt,
-              },
-            ]}
-          >
-            <Ionicons
-              name="alert-circle-outline"
-              size={17}
-              color={stats.issues > 0 ? colors.danger : colors.textMuted}
-            />
-          </View>
-          <View style={styles.statTextWrap}>
-            <Text
-              style={[
-                styles.statValue,
-                { color: stats.issues > 0 ? colors.danger : colors.text },
-              ]}
-            >
-              {stats.issues}
-            </Text>
-            <Text
-              style={[
-                styles.statLabel,
-                { color: stats.issues > 0 ? colors.danger : colors.textMuted },
-              ]}
-            >
-              Issues
-            </Text>
-          </View>
+        <View style={{ width: StyleSheet.hairlineWidth, backgroundColor: colors.border, alignSelf: 'stretch' }} />
+        <View style={{ flex: 1, alignItems: 'center' }}>
+          <Text style={[styles.statValue, { color: stats.issues > 0 ? colors.danger : colors.text }]}>
+            {stats.issues}
+          </Text>
+          <Text style={[styles.statLabel, { color: stats.issues > 0 ? colors.danger : colors.textMuted }]}>
+            Issues
+          </Text>
         </View>
       </View>
 
@@ -424,7 +404,11 @@ export default function PatrolScreen() {
               styles.chipCountPill,
               {
                 backgroundColor:
-                  statusFilter === 'ALL' ? 'rgba(255,255,255,0.22)' : colors.surfaceAlt,
+                  statusFilter === 'ALL'
+                    ? colors.isDark
+                      ? 'rgba(6, 19, 37, 0.22)'
+                      : 'rgba(255, 255, 255, 0.24)'
+                    : colors.surfaceAlt,
               },
             ]}
           >
@@ -619,6 +603,52 @@ export default function PatrolScreen() {
                 ) : null}
 
                 <View style={[styles.footerRow, { borderTopColor: colors.border }]}>
+                  {item.status !== 'OK' && (
+                    <TouchableOpacity
+                      onPress={() => cycleDefectState(item.id)}
+                      style={[
+                        styles.fBtn,
+                        styles.fBtnDivider,
+                        { borderRightColor: colors.border },
+                      ]}
+                    >
+                      <Ionicons
+                        name={
+                          (workflowMap[item.id] || 'Open') === 'Resolved'
+                            ? 'checkmark-done'
+                            : (workflowMap[item.id] || 'Open') === 'In Progress'
+                              ? 'time-outline'
+                              : 'alert-circle-outline'
+                        }
+                        size={15}
+                        color={
+                          (workflowMap[item.id] || 'Open') === 'Resolved'
+                            ? '#059669'
+                            : (workflowMap[item.id] || 'Open') === 'In Progress'
+                              ? '#D97706'
+                              : '#DC2626'
+                        }
+                      />
+                      <Text
+                        style={[
+                          styles.fBtnText,
+                          {
+                            color:
+                              (workflowMap[item.id] || 'Open') === 'Resolved'
+                                ? '#059669'
+                                : (workflowMap[item.id] || 'Open') === 'In Progress'
+                                  ? '#D97706'
+                                  : '#DC2626',
+                          },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {workflowMap[item.id] === 'In Progress'
+                          ? 'Progress'
+                          : workflowMap[item.id] || 'Open'}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
                   <TouchableOpacity
                     onPress={() => {
                       requestMapJump({ type: 'tower', towerId: item.towerId, zoom: 17 });
@@ -861,7 +891,7 @@ export default function PatrolScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1 },
+  root: { flex: 1, overflow: 'hidden' },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -891,28 +921,13 @@ const styles = StyleSheet.create({
   headerBtnText: { fontSize: 12, fontWeight: '800' },
   statsStrip: {
     flexDirection: 'row',
-    paddingHorizontal: 16,
-    gap: 8,
+    alignItems: 'center',
+    marginHorizontal: 16,
     marginBottom: 10,
-  },
-  statCard: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    borderRadius: 12,
+    paddingVertical: 10,
+    borderRadius: 16,
     borderWidth: 1,
-    paddingHorizontal: 10,
-    paddingVertical: 9,
   },
-  statIconWrap: {
-    width: 32,
-    height: 32,
-    borderRadius: 9,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  statTextWrap: { flex: 1 },
   statValue: {
     fontSize: 18,
     fontWeight: '900',
@@ -929,9 +944,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    height: 42,
+    borderRadius: 22,
+    paddingHorizontal: 14,
+    height: 44,
   },
   searchInput: {
     flex: 1,
@@ -972,13 +987,18 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  list: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 26 },
+  list: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 28 },
   card: {
     flexDirection: 'row',
-    borderRadius: 14,
+    borderRadius: 22,
     borderWidth: 1,
     overflow: 'hidden',
-    marginBottom: 11,
+    marginBottom: 12,
+    elevation: 6,
+    shadowColor: '#000',
+    shadowOpacity: 0.16,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
   },
   stripe: { width: 5 },
   cardBody: { flex: 1, paddingTop: 11 },
@@ -1108,7 +1128,7 @@ const styles = StyleSheet.create({
   lineColorDot: { width: 8, height: 8, borderRadius: 4 },
   remarkInput: {
     borderWidth: 1,
-    borderRadius: 14,
+    borderRadius: 18,
     paddingHorizontal: 13,
     paddingTop: 11,
     height: 88,

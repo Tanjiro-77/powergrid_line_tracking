@@ -1160,7 +1160,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   sheet: {
-    maxHeight: '92%',
+    maxHeight: '88%',
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     borderCurve: 'continuous',
@@ -1486,7 +1486,7 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingHorizontal: 12,
     paddingVertical: 11,
-    borderRadius: 12,
+    borderRadius: 16,
     borderWidth: 1,
   },
   emptyBoxText: {
@@ -1520,7 +1520,7 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingHorizontal: 11,
     paddingVertical: 9,
-    borderRadius: 12,
+    borderRadius: 16,
     borderWidth: 1,
   },
   flaggedLeft: {

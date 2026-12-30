@@ -1195,12 +1195,17 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   sheet: {
-    maxHeight: '90%',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+    maxHeight: '88%',
+    borderTopLeftRadius: 30,
+    borderTopRightRadius: 30,
     borderWidth: 1,
     borderBottomWidth: 0,
     overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOpacity: 0.3,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: -8 },
+    elevation: 20,
   },
   handle: {
     width: 42,
@@ -1245,7 +1250,7 @@ const styles = StyleSheet.create({
   },
   kpiCard: {
     flex: 1,
-    borderRadius: 14,
+    borderRadius: 18,
     borderWidth: 1,
     paddingVertical: 11,
     paddingHorizontal: 10,
@@ -1331,7 +1336,7 @@ const styles = StyleSheet.create({
   },
   input: {
     borderWidth: 1,
-    borderRadius: 11,
+    borderRadius: 14,
     paddingHorizontal: 12,
     paddingVertical: 9,
     fontSize: 13.5,
@@ -1370,7 +1375,7 @@ const styles = StyleSheet.create({
   cancelBtn: {
     flex: 1,
     borderWidth: 1,
-    borderRadius: 12,
+    borderRadius: 16,
     paddingVertical: 13,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1383,7 +1388,7 @@ const styles = StyleSheet.create({
     flex: 2,
     flexDirection: 'row',
     gap: 7,
-    borderRadius: 12,
+    borderRadius: 16,
     paddingVertical: 13,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1496,7 +1501,7 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   detailsBox: {
-    borderRadius: 11,
+    borderRadius: 14,
     borderWidth: 1,
     paddingHorizontal: 10,
     paddingVertical: 8,
@@ -1536,7 +1541,7 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingVertical: 10,
     paddingHorizontal: 12,
-    borderRadius: 11,
+    borderRadius: 14,
   },
   advanceBtnText: {
     color: '#FFFFFF',
@@ -1551,7 +1556,7 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingVertical: 9,
     paddingHorizontal: 12,
-    borderRadius: 11,
+    borderRadius: 14,
     borderWidth: 1,
   },
   closedPillText: {
@@ -1561,7 +1566,7 @@ const styles = StyleSheet.create({
   iconBtn: {
     width: 40,
     height: 40,
-    borderRadius: 11,
+    borderRadius: 14,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',

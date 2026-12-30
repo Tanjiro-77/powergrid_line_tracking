@@ -211,7 +211,39 @@ async function run() {
   assert.throws(() => parseKmlString('', 'empty.kml'));
   assert.throws(() => parseKmlString('<html><body>Not KML</body></html>', 'bad.kml'));
 
-  console.log('ALL 12 PARSER, NATURAL SORT, GEO, KMZ, ERROR-HANDLING & TWFL TESTS PASSED!');
+  // 13. Exported KMZ round-trip integrity (simulate our KMZ exporter output & re-parse)
+  const sampleLine = samples[0];
+  const exportKml = `<?xml version="1.0" encoding="UTF-8"?>
+  <kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${sampleLine.name}</name>
+    <Folder><name>Towers</name>
+      ${sampleLine.towers
+        .slice(0, 4)
+        .map(
+          (t) => `<Placemark><name>Loc ${t.locNo} (${t.towerType.split(' ')[0]})</name>
+            <ExtendedData><Data name="Tower Type"><value>${t.towerType}</value></Data></ExtendedData>
+            <Point><coordinates>${t.longitude.toFixed(6)},${t.latitude.toFixed(6)},${(t.elevationM ?? 0).toFixed(1)}</coordinates></Point></Placemark>`
+        )
+        .join('')}
+    </Folder>
+  </Document></kml>`;
+  const outZip = new JSZip();
+  outZip.file('doc.kml', exportKml);
+  const kmzRoundTrip = await parseKmlOrKmzFile('roundtrip_765kV.kmz', {
+    bytes: await outZip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' }),
+  });
+  assert.equal(kmzRoundTrip.towers.length, 4);
+  assert.equal(kmzRoundTrip.voltageClass, '765kV');
+
+  // 14. Natural sort complex POWERGRID numbering sequence
+  const mixed = ['Loc 10/0', 'Loc 2/0', 'Loc 10A/0', 'Loc 1/0', 'AP-12', 'AP-2', 'Loc 10/1'];
+  mixed.sort(compareTowerLoc);
+  assert.deepEqual(mixed.slice(0, 5), ['Loc 1/0', 'Loc 2/0', 'Loc 10/0', 'Loc 10/1', 'Loc 10A/0']);
+
+  // 15. Haversine accuracy check (1 deg lat ~ 111.2 km)
+  const oneDegLatM = haversineMeters({ latitude: 29.0, longitude: 77.7 }, { latitude: 30.0, longitude: 77.7 });
+  assert.ok(oneDegLatM > 110500 && oneDegLatM < 111800);
+
+  console.log('ALL 15 PARSER, NATURAL SORT, GEO, KMZ ROUND-TRIP, ERROR-HANDLING & TWFL TESTS PASSED!');
 }
 
 run().catch((err) => {
