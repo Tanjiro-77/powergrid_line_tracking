@@ -130,7 +130,7 @@ export default function LinesScreen() {
   }, [lines, searchQuery, voltageFilter]);
 
   const isFiltering = searchQuery.trim().length > 0 || voltageFilter !== 'ALL';
-  const towersAccent = colors.isDark ? '#A78BFA' : '#7C3AED';
+  const towersAccent = colors.isDark ? '#BF5AF2' : '#AF52DE';
   const towersBg = colors.isDark ? 'rgba(124, 58, 237, 0.22)' : '#EDE9FE';
 
   const toggleSelect = (id: string) => {
@@ -308,10 +308,18 @@ export default function LinesScreen() {
     >
       <AppleLargeHeader
         title="Lines"
-        subtitle={`${lines.length} offline corridors`}
+        subtitle={`${lines.length} ${lines.length === 1 ? 'line' : 'lines'} · ${totalTowers} twrs · ${totalKm.toFixed(1)} km`}
         leading={<BrandLogo size={36} />}
         trailing={
           <>
+            <GlassIconButton
+              icon="add"
+              active
+              size={21}
+              onPress={handleBulkImport}
+              disabled={importing}
+              accessibilityLabel="Import KML or KMZ files"
+            />
             <GlassIconButton
               icon="help-circle-outline"
               onPress={() => setHelpVisible(true)}
@@ -333,187 +341,7 @@ export default function LinesScreen() {
         }
       />
 
-      {/* Unified Pro Titanium KPI Bar */}
-      <GlassScreenEnter triggerKey="lines-kpi">
-      <View
-        style={[
-          styles.kpiStrip,
-          { backgroundColor: colors.surface, borderColor: colors.border },
-        ]}
-      >
-        <View style={{ flex: 1, alignItems: 'center' }}>
-          <Text style={[styles.kpiValue, { color: colors.text }]} numberOfLines={1}>
-            {lines.length}
-          </Text>
-          <Text style={[styles.kpiLabel, { color: colors.textMuted }]}>Lines</Text>
-        </View>
-        <View style={{ width: StyleSheet.hairlineWidth, backgroundColor: colors.border, alignSelf: 'stretch' }} />
-        <View style={{ flex: 1, alignItems: 'center' }}>
-          <Text style={[styles.kpiValue, { color: colors.text }]} numberOfLines={1}>
-            {totalTowers}
-          </Text>
-          <Text style={[styles.kpiLabel, { color: colors.textMuted }]}>Towers</Text>
-        </View>
-        <View style={{ width: StyleSheet.hairlineWidth, backgroundColor: colors.border, alignSelf: 'stretch' }} />
-        <View style={{ flex: 1, alignItems: 'center' }}>
-          <Text style={[styles.kpiValue, { color: colors.primary }]} numberOfLines={1}>
-            {totalKm.toFixed(1)}
-          </Text>
-          <Text style={[styles.kpiLabel, { color: colors.textMuted }]}>km</Text>
-        </View>
-        <View style={{ width: StyleSheet.hairlineWidth, backgroundColor: colors.border, alignSelf: 'stretch' }} />
-        <View style={{ flex: 1, alignItems: 'center' }}>
-          <Text style={[styles.kpiValue, { color: colors.success }]} numberOfLines={1}>
-            {visibleCount}
-          </Text>
-          <Text style={[styles.kpiLabel, { color: colors.textMuted }]}>Visible</Text>
-        </View>
-      </View>
-      </GlassScreenEnter>
-
-      {/* Primary Import & Custom Line Actions */}
-      <View style={styles.actions}>
-        <TouchableOpacity
-          onPress={handleBulkImport}
-          disabled={importing}
-          style={[styles.importBtn, { backgroundColor: colors.primary }]}
-        >
-          {importing ? (
-            <ActivityIndicator size="small" color={colors.primaryText} />
-          ) : (
-            <Ionicons name="folder-open" size={20} color={colors.primaryText} />
-          )}
-          <View>
-            <Text style={[styles.importBtnText, { color: colors.primaryText }]}>
-              Import .KML / .KMZ Files (15+)
-            </Text>
-            <Text style={[styles.importBtnSub, { color: colors.primaryText, opacity: 0.82 }]}>
-              Supports .KML, .KMZ, .GeoJSON &amp; .GPX offline
-            </Text>
-          </View>
-        </TouchableOpacity>
-
-        <View style={styles.secondaryRow}>
-          <TouchableOpacity
-            onPress={handleScanFolder}
-            disabled={importing}
-            style={[
-              styles.sampleBtn,
-              { flex: 1, backgroundColor: colors.surface, borderColor: colors.border },
-            ]}
-          >
-            <Ionicons name="scan-outline" size={17} color={colors.primary} />
-            <Text style={[styles.sampleBtnText, { color: colors.text }]}>Scan Folder</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            onPress={() => {
-              setEditingTower(null);
-              setSurveyLineId('');
-              setSurveyVisible(true);
-            }}
-            disabled={importing}
-            style={[
-              styles.sampleBtn,
-              { flex: 1, backgroundColor: colors.successSoft, borderColor: colors.success },
-            ]}
-          >
-            <Ionicons name="add-circle-outline" size={17} color={colors.success} />
-            <Text style={[styles.sampleBtnText, { color: colors.success }]}>+ Add Tower</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            onPress={handleLoadSamples}
-            disabled={importing}
-            style={[
-              styles.sampleBtn,
-              { flex: 0.9, backgroundColor: colors.surface, borderColor: colors.border },
-            ]}
-          >
-            <Ionicons name="flask-outline" size={16} color={colors.warning} />
-            <Text style={[styles.sampleBtnText, { color: colors.text }]}>Samples</Text>
-          </TouchableOpacity>
-        </View>
-
-        {settings.keepScreenSimple && (
-          <View
-            style={[
-              styles.stepHintPill,
-              { backgroundColor: colors.infoSoft, borderColor: colors.border },
-            ]}
-          >
-            <Text
-              style={[styles.stepHintText, { color: colors.textSecondary }]}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.8}
-            >
-              1. Import file  •  2. Tap Towers to edit  •  3. Tap Export for Google Earth
-            </Text>
-          </View>
-        )}
-      </View>
-
-      {/* Search / Voltage Quick Filter Bar */}
-      {lines.length > 0 && (
-        <View style={styles.filterSection}>
-          <View
-            style={[
-              styles.searchBox,
-              { backgroundColor: colors.surface, borderColor: colors.border },
-            ]}
-          >
-            <Ionicons name="search" size={16} color={colors.textMuted} />
-            <TextInput
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-              placeholder="Search line, filename, End-A or End-B..."
-              placeholderTextColor={colors.textMuted}
-              style={[styles.searchInput, { color: colors.text }]}
-              returnKeyType="search"
-            />
-            {searchQuery.length > 0 && (
-              <TouchableOpacity
-                onPress={() => setSearchQuery('')}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              >
-                <Ionicons name="close-circle" size={17} color={colors.textMuted} />
-              </TouchableOpacity>
-            )}
-          </View>
-
-          <View style={styles.voltageFilterRow}>
-            {QUICK_VOLTAGE_CHIPS.map((chip) => {
-              const active = voltageFilter === chip.key;
-              return (
-                <TouchableOpacity
-                  key={chip.key}
-                  onPress={() => setVoltageFilter(chip.key)}
-                  style={[
-                    styles.voltageChip,
-                    {
-                      backgroundColor: active ? colors.primary : colors.surface,
-                      borderColor: active ? colors.primary : colors.border,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.voltageChipText,
-                      { color: active ? colors.primaryText : colors.textSecondary },
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {chip.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        </View>
-      )}
-
-      {/* Bulk management bar when in Manage mode */}
+      {/* Bulk management bar pinned cleanly when in Select mode */}
       {selectMode && (
         <View
           style={[
@@ -527,12 +355,12 @@ export default function LinesScreen() {
             </Text>
             <View style={{ flexDirection: 'row', gap: 12 }}>
               <TouchableOpacity onPress={() => setSelectedIds(filteredLines.map((l) => l.id))}>
-                <Text style={{ fontSize: 12, fontWeight: '800', color: colors.primary }}>
+                <Text style={{ fontSize: 12.5, fontWeight: '700', color: colors.primary }}>
                   All
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity onPress={() => setSelectedIds([])}>
-                <Text style={{ fontSize: 12, fontWeight: '800', color: colors.textMuted }}>
+                <Text style={{ fontSize: 12.5, fontWeight: '700', color: colors.textMuted }}>
                   None
                 </Text>
               </TouchableOpacity>
@@ -596,32 +424,193 @@ export default function LinesScreen() {
         </View>
       )}
 
-      {/* Compact local storage + quick remove samples / filtered count strip */}
-      <View
-        style={[
-          styles.infoBox,
-          { backgroundColor: colors.surface, borderColor: colors.border },
-        ]}
-      >
-        <Ionicons name="shield-checkmark" size={15} color={colors.success} />
-        <Text style={[styles.infoText, { color: colors.textSecondary }]}>
-          {isFiltering
-            ? `Showing ${filteredLines.length} of ${lines.length} lines · 100% offline storage`
-            : '100% offline local storage. Export to .KMZ, .KML, .GeoJSON, .GPX or .CSV anytime.'}
-        </Text>
-        {hasSamples && (
-          <TouchableOpacity onPress={handleRemoveSamples}>
-            <Text style={{ fontSize: 11, fontWeight: '800', color: colors.danger }}>
-              Clear Samples
-            </Text>
-          </TouchableOpacity>
-        )}
-      </View>
-
       <FlatList
         data={filteredLines}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}
+        initialNumToRender={8}
+        maxToRenderPerBatch={8}
+        windowSize={5}
+        removeClippedSubviews
+        keyboardShouldPersistTaps="handled"
+        ListHeaderComponent={
+          <GlassScreenEnter triggerKey="lines-hdr">
+            {/* Compact Apple Inset Stats Ribbon */}
+            <View
+              style={[
+                styles.kpiStrip,
+                {
+                  marginHorizontal: 0,
+                  backgroundColor: colors.surface,
+                  borderColor: colors.isDark ? colors.glassRim : colors.glassOuter,
+                  borderTopColor: colors.isDark ? colors.glassRimTop : colors.glassRim,
+                },
+              ]}
+            >
+              <View style={{ flex: 1, alignItems: 'center' }}>
+                <Text style={[styles.kpiValue, { color: colors.text }]} numberOfLines={1}>
+                  {lines.length}
+                </Text>
+                <Text style={[styles.kpiLabel, { color: colors.textMuted }]}>Lines</Text>
+              </View>
+              <View style={{ width: StyleSheet.hairlineWidth, backgroundColor: colors.separator, alignSelf: 'stretch' }} />
+              <View style={{ flex: 1, alignItems: 'center' }}>
+                <Text style={[styles.kpiValue, { color: colors.text }]} numberOfLines={1}>
+                  {totalTowers}
+                </Text>
+                <Text style={[styles.kpiLabel, { color: colors.textMuted }]}>Towers</Text>
+              </View>
+              <View style={{ width: StyleSheet.hairlineWidth, backgroundColor: colors.separator, alignSelf: 'stretch' }} />
+              <View style={{ flex: 1, alignItems: 'center' }}>
+                <Text style={[styles.kpiValue, { color: colors.primary }]} numberOfLines={1}>
+                  {totalKm.toFixed(1)}
+                </Text>
+                <Text style={[styles.kpiLabel, { color: colors.textMuted }]}>km</Text>
+              </View>
+              <View style={{ width: StyleSheet.hairlineWidth, backgroundColor: colors.separator, alignSelf: 'stretch' }} />
+              <View style={{ flex: 1, alignItems: 'center' }}>
+                <Text style={[styles.kpiValue, { color: colors.success }]} numberOfLines={1}>
+                  {visibleCount}
+                </Text>
+                <Text style={[styles.kpiLabel, { color: colors.textMuted }]}>On Map</Text>
+              </View>
+            </View>
+
+            {/* Compact 1-Row Quick Action Toolbar */}
+            <View style={styles.secondaryRow}>
+              <TouchableOpacity
+                onPress={handleBulkImport}
+                disabled={importing}
+                activeOpacity={0.8}
+                style={[styles.sampleBtn, { flex: 1.25, backgroundColor: colors.primary, borderColor: colors.primary }]}
+              >
+                {importing ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Ionicons name="folder-open" size={15} color="#FFFFFF" />
+                )}
+                <Text style={[styles.sampleBtnText, { color: '#FFFFFF' }]} numberOfLines={1}>
+                  Import
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={handleScanFolder}
+                disabled={importing}
+                activeOpacity={0.8}
+                style={[styles.sampleBtn, { flex: 1, backgroundColor: colors.surface, borderColor: colors.border }]}
+              >
+                <Ionicons name="scan-outline" size={15} color={colors.primary} />
+                <Text style={[styles.sampleBtnText, { color: colors.text }]} numberOfLines={1}>
+                  Scan
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => {
+                  setEditingTower(null);
+                  setSurveyLineId('');
+                  setSurveyVisible(true);
+                }}
+                disabled={importing}
+                activeOpacity={0.8}
+                style={[styles.sampleBtn, { flex: 1, backgroundColor: colors.surface, borderColor: colors.border }]}
+              >
+                <Ionicons name="add-circle-outline" size={15} color={colors.success} />
+                <Text style={[styles.sampleBtnText, { color: colors.text }]} numberOfLines={1}>
+                  Tower
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={handleLoadSamples}
+                disabled={importing}
+                activeOpacity={0.8}
+                style={[styles.sampleBtn, { flex: 1, backgroundColor: colors.surface, borderColor: colors.border }]}
+              >
+                <Ionicons name="flask-outline" size={14} color={colors.warning} />
+                <Text style={[styles.sampleBtnText, { color: colors.text }]} numberOfLines={1}>
+                  Demo
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* iOS Spotlight Search + Voltage Filter */}
+            {lines.length > 0 && (
+              <View style={[styles.filterSection, { paddingHorizontal: 0, marginTop: 10 }]}>
+                <View
+                  style={[
+                    styles.searchBox,
+                    { backgroundColor: colors.glassTrack, borderColor: 'transparent', borderRadius: 13 },
+                  ]}
+                >
+                  <Ionicons name="search" size={16} color={colors.textMuted} />
+                  <TextInput
+                    value={searchQuery}
+                    onChangeText={setSearchQuery}
+                    placeholder="Search lines, substations or files..."
+                    placeholderTextColor={colors.textMuted}
+                    style={[styles.searchInput, { color: colors.text }]}
+                    returnKeyType="search"
+                  />
+                  {searchQuery.length > 0 && (
+                    <TouchableOpacity
+                      onPress={() => setSearchQuery('')}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    >
+                      <Ionicons name="close-circle" size={17} color={colors.textMuted} />
+                    </TouchableOpacity>
+                  )}
+                </View>
+
+                <View style={styles.voltageFilterRow}>
+                  {QUICK_VOLTAGE_CHIPS.map((chip) => {
+                    const active = voltageFilter === chip.key;
+                    return (
+                      <TouchableOpacity
+                        key={chip.key}
+                        onPress={() => setVoltageFilter(chip.key)}
+                        activeOpacity={0.75}
+                        style={[
+                          styles.voltageChip,
+                          {
+                            backgroundColor: active ? colors.primary : colors.glassTrack,
+                            borderColor: 'transparent',
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.voltageChipText,
+                            { color: active ? '#FFFFFF' : colors.textSecondary },
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {chip.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
+            )}
+
+            {/* Subtle inline status / clear samples row */}
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10, marginBottom: 8, paddingHorizontal: 2, gap: 8 }}>
+              <Text style={{ flex: 1, fontSize: 11.5, fontWeight: '500', color: colors.textMuted }} numberOfLines={1}>
+                {isFiltering
+                  ? `Showing ${filteredLines.length} of ${lines.length} · Offline`
+                  : settings.keepScreenSimple
+                    ? 'Stored offline · Import, tap Towers, or Export'
+                    : `${lines.length} stored offline`}
+              </Text>
+              {hasSamples && (
+                <TouchableOpacity onPress={handleRemoveSamples} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
+                  <Text style={{ fontSize: 11.5, fontWeight: '700', color: colors.danger }}>
+                    Clear Demo
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          </GlassScreenEnter>
+        }
         ListEmptyComponent={
           lines.length > 0 && isFiltering ? (
             <View
@@ -805,8 +794,11 @@ export default function LinesScreen() {
                         await updateLineVisibility(item.id, !item.visible);
                         await refreshLines();
                       }}
-                      trackColor={{ false: colors.surfaceAlt, true: `${item.color}88` }}
-                      thumbColor={item.visible ? item.color : colors.textMuted}
+                      trackColor={{
+                        false: colors.isDark ? 'rgba(120,120,128,0.36)' : 'rgba(120,120,128,0.22)',
+                        true: '#34C759',
+                      }}
+                      thumbColor="#FFFFFF"
                     />
                   )}
                 </View>
@@ -1132,7 +1124,7 @@ export default function LinesScreen() {
                   <TextInput
                     value={customHex}
                     onChangeText={setCustomHex}
-                    placeholder="#0EA5E9"
+                    placeholder="#007AFF"
                     placeholderTextColor={colors.textMuted}
                     autoCapitalize="characters"
                     style={[
@@ -1374,7 +1366,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     marginTop: 8,
     borderRadius: 18,
-    borderWidth: 1.5,
+    borderWidth: 1,
     padding: 10,
     gap: 8,
   },

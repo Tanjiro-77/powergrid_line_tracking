@@ -95,7 +95,7 @@ export function GlassPanel({
         <BlurView
           tint={isDark ? 'systemMaterialDark' : 'systemMaterialLight'}
           intensity={intensity}
-          blurReductionFactor={3.5}
+          blurReductionFactor={4.5}
           blurTarget={blurTarget}
           blurMethod={blurTarget ? 'dimezisBlurViewSdk31Plus' : undefined}
           style={[StyleSheet.absoluteFill, { borderRadius: radius }]}
@@ -132,6 +132,7 @@ interface GlassPressProps {
   onPress: () => void;
   disabled?: boolean;
   activeScale?: number;
+  containerStyle?: StyleProp<ViewStyle>;
   style?: StyleProp<ViewStyle>;
   accessibilityLabel?: string;
 }
@@ -144,6 +145,7 @@ export function GlassPress({
   onPress,
   disabled = false,
   activeScale = 0.93,
+  containerStyle,
   style,
   accessibilityLabel,
 }: GlassPressProps) {
@@ -166,7 +168,7 @@ export function GlassPress({
       accessibilityLabel={accessibilityLabel}
       onPressIn={() => animateTo(activeScale)}
       onPressOut={() => animateTo(1)}
-      style={{ opacity: disabled ? 0.5 : 1 }}
+      style={[containerStyle, { opacity: disabled ? 0.5 : 1 }]}
     >
       <Animated.View style={[style, { transform: [{ scale }] }]}>
         {children}
@@ -253,7 +255,7 @@ export function GlassIconButton({
         <BlurView
           tint={isDark ? 'systemMaterialDark' : 'systemMaterialLight'}
           intensity={56}
-          blurReductionFactor={3.5}
+          blurReductionFactor={4.5}
           blurTarget={blurTarget}
           blurMethod="dimezisBlurViewSdk31Plus"
           style={[StyleSheet.absoluteFill, { borderRadius: diameter / 2 }]}
@@ -282,7 +284,8 @@ export interface SegmentOption<T extends string> {
 
 /**
  * Signature iOS 26 animated sliding Liquid Glass Segmented Control.
- * Measures exact track width via `onLayout` and springs the pill thumb smoothly.
+ * Measures exact track width via `onLayout`, springs the pill thumb with
+ * mercury droplet stretch-squish physics, and runs a soft specular glint sweep.
  */
 export function GlassSegmentedControl<T extends string>({
   options,
@@ -299,6 +302,9 @@ export function GlassSegmentedControl<T extends string>({
   const isDark = colors.isDark;
   const [trackW, setTrackW] = useState(0);
   const translateX = useRef(new Animated.Value(0)).current;
+  const thumbScaleX = useRef(new Animated.Value(1)).current;
+  const thumbScaleY = useRef(new Animated.Value(1)).current;
+  const prevIdxRef = useRef(-1);
   const activeIndex = Math.max(
     0,
     options.findIndex((o) => o.key === value)
@@ -307,13 +313,56 @@ export function GlassSegmentedControl<T extends string>({
 
   useEffect(() => {
     if (segW <= 0) return;
-    Animated.spring(translateX, {
-      toValue: activeIndex * segW,
-      tension: 250,
-      friction: 22,
-      useNativeDriver: true,
-    }).start();
-  }, [activeIndex, segW, translateX]);
+    const prev = prevIdxRef.current;
+    prevIdxRef.current = activeIndex;
+    const dist = prev === -1 ? 0 : Math.abs(activeIndex - prev);
+    const stretch = Math.min(1.2, 1.07 + Math.max(0, dist - 1) * 0.05);
+
+    if (prev === -1) {
+      translateX.setValue(activeIndex * segW);
+      return;
+    }
+
+    Animated.parallel([
+      Animated.spring(translateX, {
+        toValue: activeIndex * segW,
+        stiffness: 300,
+        damping: 22,
+        mass: 0.8,
+        useNativeDriver: true,
+      }),
+      Animated.sequence([
+        Animated.timing(thumbScaleX, {
+          toValue: stretch,
+          duration: 85,
+          easing: Easing.out(Easing.quad),
+          useNativeDriver: true,
+        }),
+        Animated.spring(thumbScaleX, {
+          toValue: 1,
+          stiffness: 260,
+          damping: 14,
+          mass: 0.72,
+          useNativeDriver: true,
+        }),
+      ]),
+      Animated.sequence([
+        Animated.timing(thumbScaleY, {
+          toValue: 1.08,
+          duration: 85,
+          easing: Easing.out(Easing.quad),
+          useNativeDriver: true,
+        }),
+        Animated.spring(thumbScaleY, {
+          toValue: 1,
+          stiffness: 260,
+          damping: 15,
+          mass: 0.72,
+          useNativeDriver: true,
+        }),
+      ]),
+    ]).start();
+  }, [activeIndex, segW, translateX, thumbScaleX, thumbScaleY]);
 
   const onLayout = (e: LayoutChangeEvent) => {
     const w = e.nativeEvent.layout.width;
@@ -350,7 +399,11 @@ export function GlassSegmentedControl<T extends string>({
               borderTopColor: isDark
                 ? 'rgba(255, 255, 255, 0.28)'
                 : 'rgba(255, 255, 255, 1)',
-              transform: [{ translateX }],
+              transform: [
+                { translateX },
+                { scaleX: thumbScaleX },
+                { scaleY: thumbScaleY },
+              ],
             },
           ]}
         />
@@ -434,7 +487,7 @@ export function GlassScreenEnter({
 /**
  * Authentic Apple iOS 26 Settings / Inset List squircle icon badge.
  */
-export function IosIconTile({
+export const IosIconTile = React.memo(function IosIconTile({
   icon,
   bg,
   size = 28,
@@ -462,9 +515,9 @@ export function IosIconTile({
       <Ionicons name={icon} size={iconSize} color={iconColor} />
     </View>
   );
-}
+});
 
-export function GlassGrabber() {
+export const GlassGrabber = React.memo(function GlassGrabber() {
   const { colors } = useTheme();
   return (
     <View
@@ -478,9 +531,9 @@ export function GlassGrabber() {
       ]}
     />
   );
-}
+});
 
-export function GlassSeparator({ insetLeft = 0 }: { insetLeft?: number }) {
+export const GlassSeparator = React.memo(function GlassSeparator({ insetLeft = 0 }: { insetLeft?: number }) {
   const { colors } = useTheme();
   return (
     <View
@@ -491,7 +544,7 @@ export function GlassSeparator({ insetLeft = 0 }: { insetLeft?: number }) {
       }}
     />
   );
-}
+});
 
 export function AppleLargeHeader({
   title,

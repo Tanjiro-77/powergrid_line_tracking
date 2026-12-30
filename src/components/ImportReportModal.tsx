@@ -45,7 +45,12 @@ export function ImportReportModal({
         <View
           style={[
             styles.card,
-            { backgroundColor: colors.surface, borderColor: colors.border },
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.isDark ? colors.glassRim : colors.glassOuter,
+              borderTopColor: colors.isDark ? colors.glassRimTop : colors.glassRim,
+              borderTopWidth: 1,
+            },
           ]}
         >
           <View style={styles.header}>
@@ -331,6 +336,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
+    borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -351,6 +357,7 @@ const styles = StyleSheet.create({
   statBox: {
     flex: 1,
     borderRadius: 16,
+    borderCurve: 'continuous',
     borderWidth: 1,
     paddingVertical: 10,
     alignItems: 'center',
@@ -370,6 +377,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 7,
     borderRadius: 10,
+    borderCurve: 'continuous',
     borderWidth: 1,
     paddingHorizontal: 10,
     paddingVertical: 7,
@@ -387,6 +395,7 @@ const styles = StyleSheet.create({
   item: {
     flexDirection: 'row',
     borderRadius: 16,
+    borderCurve: 'continuous',
     borderWidth: 1,
     overflow: 'hidden',
     marginBottom: 9,
@@ -461,6 +470,7 @@ const styles = StyleSheet.create({
     gap: 7,
     height: 48,
     borderRadius: 24,
+    borderCurve: 'continuous',
   },
   primaryBtn: {
     flex: 1.25,

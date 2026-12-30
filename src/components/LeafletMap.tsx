@@ -259,6 +259,7 @@ const LEAFLET_HTML = `<!DOCTYPE html>
   var measureGroup = null;
   var faultGroup = null;
   var gpsMarker = null;
+  var prevKeys = { poly: '', line: '', measure: '', place: '', tower: '', fault: '' };
 
   function post(obj) {
     try {
@@ -447,117 +448,140 @@ const LEAFLET_HTML = `<!DOCTYPE html>
       gpsMarker = null;
     }
 
-    // Polygons
-    polyGroup.clearLayers();
-    (p.polygons || []).forEach(function (pg) {
-      if (!pg.coords || pg.coords.length < 3) return;
-      L.polygon(pg.coords, {
-        color: pg.strokeColor || '#DC2626',
-        fillColor: pg.strokeColor || '#DC2626',
-        fillOpacity: 0.22,
-        weight: 2,
-        interactive: false
-      }).addTo(polyGroup);
-    });
-
-    // Transmission Lines + Fault Span + Road Route
-    lineGroup.clearLayers();
-    if (p.showPolylines) {
-      (p.polylines || []).forEach(function (pl) {
-        if (!pl.coords || pl.coords.length < 2) return;
-        var w = Math.max(3, pl.width || 3.5);
-        L.polyline(pl.coords, { color: 'rgba(2,6,23,0.86)', weight: w + 3.2, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(lineGroup);
-        L.polyline(pl.coords, { color: pl.color || '#0284C7', weight: w, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(lineGroup);
+    // Polygons (diff-checked so GPS/crosshair updates never redraw polygons)
+    var polyKey = JSON.stringify(p.polygons || []);
+    if (polyKey !== prevKeys.poly) {
+      prevKeys.poly = polyKey;
+      polyGroup.clearLayers();
+      (p.polygons || []).forEach(function (pg) {
+        if (!pg.coords || pg.coords.length < 3) return;
+        L.polygon(pg.coords, {
+          color: pg.strokeColor || '#DC2626',
+          fillColor: pg.strokeColor || '#DC2626',
+          fillOpacity: 0.22,
+          weight: 2,
+          interactive: false
+        }).addTo(polyGroup);
       });
     }
-    if (p.faultSpan && p.faultSpan.length === 2) {
-      L.polyline(p.faultSpan, { color: '#020617', weight: 10.5, lineCap: 'round', interactive: false }).addTo(lineGroup);
-      L.polyline(p.faultSpan, { color: '#FACC15', weight: 7, lineCap: 'round', interactive: false }).addTo(lineGroup);
+
+    // Transmission Lines + Fault Span (diff-checked)
+    var lineKey = JSON.stringify([p.showPolylines, p.polylines || [], p.faultSpan || null]);
+    if (lineKey !== prevKeys.line) {
+      prevKeys.line = lineKey;
+      lineGroup.clearLayers();
+      if (p.showPolylines) {
+        (p.polylines || []).forEach(function (pl) {
+          if (!pl.coords || pl.coords.length < 2) return;
+          var w = Math.max(3, pl.width || 3.5);
+          L.polyline(pl.coords, { color: 'rgba(2,6,23,0.86)', weight: w + 3.2, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(lineGroup);
+          L.polyline(pl.coords, { color: pl.color || '#0A84FF', weight: w, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(lineGroup);
+        });
+      }
+      if (p.faultSpan && p.faultSpan.length === 2) {
+        L.polyline(p.faultSpan, { color: '#020617', weight: 10.5, lineCap: 'round', interactive: false }).addTo(lineGroup);
+        L.polyline(p.faultSpan, { color: '#FACC15', weight: 7, lineCap: 'round', interactive: false }).addTo(lineGroup);
+      }
     }
 
-    // Measurement overlay
-    measureGroup.clearLayers();
-    if (p.measure && p.measure.length >= 3) {
-      L.polygon(p.measure, { color: '#22D3EE', weight: 1.5, dashArray: '5,5', fillColor: '#22D3EE', fillOpacity: 0.18, interactive: false }).addTo(measureGroup);
-    }
-    if (p.measure && p.measure.length >= 2) {
-      L.polyline(p.measure, { color: 'rgba(2,6,23,0.85)', weight: 6.5, lineCap: 'round', interactive: false }).addTo(measureGroup);
-      L.polyline(p.measure, { color: '#FDE047', weight: 3.5, dashArray: '7,5', lineCap: 'round', interactive: false }).addTo(measureGroup);
-    }
-    (p.measure || []).forEach(function (pt, idx) {
-      var isStart = idx === 0;
-      var isEnd = idx === p.measure.length - 1 && p.measure.length > 1;
-      var bg = isStart ? '#059669' : isEnd ? '#DC2626' : '#0E7490';
-      var sz = isStart || isEnd ? 22 : 18;
-      L.marker(pt, {
-        interactive: false,
-        zIndexOffset: 600,
-        icon: L.divIcon({
-          className: '',
-          html: '<div class="gt-measure-pt" style="width:' + sz + 'px;height:' + sz + 'px;background:' + bg + '">' + (idx + 1) + '</div>',
-          iconSize: [sz, sz],
-          iconAnchor: [sz / 2, sz / 2]
-        })
-      }).addTo(measureGroup);
-    });
-
-    // Saved places
-    placeGroup.clearLayers();
-    (p.places || []).forEach(function (pl) {
-      var m = L.marker([pl.lat, pl.lng], {
-        zIndexOffset: 400,
-        icon: L.divIcon({
-          className: '',
-          html: '<div class="gt-pin-wrap"><div class="gt-place-pin">★</div><div class="gt-place-lbl">' + esc(pl.name) + '</div></div>',
-          iconSize: [24, 24],
-          iconAnchor: [12, 12]
-        })
-      }).addTo(placeGroup);
-      m.on('click', function (ev) {
-        L.DomEvent.stopPropagation(ev);
-        post({ type: 'place', id: pl.id });
+    // Measurement overlay (diff-checked)
+    var measureKey = JSON.stringify(p.measure || []);
+    if (measureKey !== prevKeys.measure) {
+      prevKeys.measure = measureKey;
+      measureGroup.clearLayers();
+      if (p.measure && p.measure.length >= 3) {
+        L.polygon(p.measure, { color: '#22D3EE', weight: 1.5, dashArray: '5,5', fillColor: '#22D3EE', fillOpacity: 0.18, interactive: false }).addTo(measureGroup);
+      }
+      if (p.measure && p.measure.length >= 2) {
+        L.polyline(p.measure, { color: 'rgba(2,6,23,0.85)', weight: 6.5, lineCap: 'round', interactive: false }).addTo(measureGroup);
+        L.polyline(p.measure, { color: '#FDE047', weight: 3.5, dashArray: '7,5', lineCap: 'round', interactive: false }).addTo(measureGroup);
+      }
+      (p.measure || []).forEach(function (pt, idx) {
+        var isStart = idx === 0;
+        var isEnd = idx === p.measure.length - 1 && p.measure.length > 1;
+        var bg = isStart ? '#059669' : isEnd ? '#DC2626' : '#0E7490';
+        var sz = isStart || isEnd ? 22 : 18;
+        L.marker(pt, {
+          interactive: false,
+          zIndexOffset: 600,
+          icon: L.divIcon({
+            className: '',
+            html: '<div class="gt-measure-pt" style="width:' + sz + 'px;height:' + sz + 'px;background:' + bg + '">' + (idx + 1) + '</div>',
+            iconSize: [sz, sz],
+            iconAnchor: [sz / 2, sz / 2]
+          })
+        }).addTo(measureGroup);
       });
-    });
+    }
 
-    // Towers / Substations / Crossings / Angle points
-    markerGroup.clearLayers();
-    towerMarkers = [];
-    (p.towers || []).forEach(function (t) {
-      var isSel = t.sel === 1;
-      var isSub = t.cat === 'substation';
-      var isCross = t.cat === 'crossing';
-      var isAngle = t.cat === 'angle_point';
-      var sz = isSel ? 19 : isSub ? 16 : isCross ? 15 : isAngle ? 13 : 12;
-      var cls = isSub ? 'gt-sub' : isCross ? 'gt-cross' : isAngle && !isSel ? 'gt-angle' : 'gt-dot';
-      var bg = isSel ? '#0EA5E9' : isSub ? '#0F172A' : isCross ? '#D97706' : (t.color || '#0284C7');
-      var lblCls = 'gt-lbl' + (isSel ? ' gt-lbl-sel' : isSub ? ' gt-lbl-sub' : isCross ? ' gt-lbl-cross' : '');
-      var showLbl = isSel || (state.showTowerLabels && (isSub || isCross));
-      var html =
-        '<div class="gt-pin-wrap" style="width:28px;height:28px">' +
-        (isSel ? '<div class="gt-sel-ring"></div>' : '') +
-        '<div class="' + cls + '" style="width:' + sz + 'px;height:' + sz + 'px;background:' + bg + '"></div>' +
-        ((isSel || isSub || isCross || state.showTowerLabels)
-          ? '<div class="' + lblCls + '" style="' + (showLbl ? '' : 'display:none') + '">' + esc(t.lbl) + '</div>'
-          : '') +
-        '</div>';
-
-      var mk = L.marker([t.lat, t.lng], {
-        zIndexOffset: isSel ? 800 : isSub ? 500 : isCross ? 450 : 100,
-        icon: L.divIcon({ className: '', html: html, iconSize: [28, 28], iconAnchor: [14, 14] })
-      }).addTo(markerGroup);
-      mk.on('click', function (ev) {
-        L.DomEvent.stopPropagation(ev);
-        post({ type: 'marker', id: t.id });
+    // Saved places (diff-checked)
+    var placeKey = JSON.stringify(p.places || []);
+    if (placeKey !== prevKeys.place) {
+      prevKeys.place = placeKey;
+      placeGroup.clearLayers();
+      (p.places || []).forEach(function (pl) {
+        var m = L.marker([pl.lat, pl.lng], {
+          zIndexOffset: 400,
+          icon: L.divIcon({
+            className: '',
+            html: '<div class="gt-pin-wrap"><div class="gt-place-pin">★</div><div class="gt-place-lbl">' + esc(pl.name) + '</div></div>',
+            iconSize: [24, 24],
+            iconAnchor: [12, 12]
+          })
+        }).addTo(placeGroup);
+        m.on('click', function (ev) {
+          L.DomEvent.stopPropagation(ev);
+          post({ type: 'place', id: pl.id });
+        });
       });
-      towerMarkers.push({ latlng: [t.lat, t.lng], always: isSel || (state.showTowerLabels && (isSub || isCross)), el: mk.getElement() });
-    });
+    }
 
-    // TWFL Fault Beacon
-    faultGroup.clearLayers();
-    if (p.faultPin) {
-      L.marker([p.faultPin.lat, p.faultPin.lng], {
-        interactive: false,
-        zIndexOffset: 900,
+    // Towers / Substations / Crossings / Angle points (diff-checked so 200+ DOM markers never rebuild unnecessarily!)
+    var towerKey = JSON.stringify([state.showTowerLabels, p.towers || []]);
+    if (towerKey !== prevKeys.tower) {
+      prevKeys.tower = towerKey;
+      markerGroup.clearLayers();
+      towerMarkers = [];
+      (p.towers || []).forEach(function (t) {
+        var isSel = t.sel === 1;
+        var isSub = t.cat === 'substation';
+        var isCross = t.cat === 'crossing';
+        var isAngle = t.cat === 'angle_point';
+        var sz = isSel ? 19 : isSub ? 16 : isCross ? 15 : isAngle ? 13 : 12;
+        var cls = isSub ? 'gt-sub' : isCross ? 'gt-cross' : isAngle && !isSel ? 'gt-angle' : 'gt-dot';
+        var bg = isSel ? '#0A84FF' : isSub ? '#1C1C1E' : isCross ? '#D97706' : (t.color || '#0A84FF');
+        var lblCls = 'gt-lbl' + (isSel ? ' gt-lbl-sel' : isSub ? ' gt-lbl-sub' : isCross ? ' gt-lbl-cross' : '');
+        var showLbl = isSel || (state.showTowerLabels && (isSub || isCross));
+        var html =
+          '<div class="gt-pin-wrap" style="width:28px;height:28px">' +
+          (isSel ? '<div class="gt-sel-ring"></div>' : '') +
+          '<div class="' + cls + '" style="width:' + sz + 'px;height:' + sz + 'px;background:' + bg + '"></div>' +
+          ((isSel || isSub || isCross || state.showTowerLabels)
+            ? '<div class="' + lblCls + '" style="' + (showLbl ? '' : 'display:none') + '">' + esc(t.lbl) + '</div>'
+            : '') +
+          '</div>';
+
+        var mk = L.marker([t.lat, t.lng], {
+          zIndexOffset: isSel ? 800 : isSub ? 500 : isCross ? 450 : 100,
+          icon: L.divIcon({ className: '', html: html, iconSize: [28, 28], iconAnchor: [14, 14] })
+        }).addTo(markerGroup);
+        mk.on('click', function (ev) {
+          L.DomEvent.stopPropagation(ev);
+          post({ type: 'marker', id: t.id });
+        });
+        towerMarkers.push({ latlng: [t.lat, t.lng], always: isSel || (state.showTowerLabels && (isSub || isCross)), el: mk.getElement() });
+      });
+    }
+
+    // TWFL Fault Beacon (diff-checked)
+    var faultKey = JSON.stringify(p.faultPin || null);
+    if (faultKey !== prevKeys.fault) {
+      prevKeys.fault = faultKey;
+      faultGroup.clearLayers();
+      if (p.faultPin) {
+        L.marker([p.faultPin.lat, p.faultPin.lng], {
+          interactive: false,
+          zIndexOffset: 900,
         icon: L.divIcon({
           className: '',
           html: '<div class="gt-pin-wrap"><div class="gt-fault-pin">⚡</div><div class="gt-lbl gt-lbl-sel" style="background:#991B1B;border-color:#FCA5A5">' + esc(p.faultPin.lbl) + '</div></div>',
@@ -565,6 +589,7 @@ const LEAFLET_HTML = `<!DOCTYPE html>
           iconAnchor: [14, 14]
         })
       }).addTo(faultGroup);
+      }
     }
 
     updateLabelVisibility();
@@ -734,11 +759,14 @@ export const LeafletMap = React.memo(function LeafletMap({
   ]);
 
   const payloadRef = useRef(payload);
+  const lastJsonRef = useRef('');
   payloadRef.current = payload;
 
   useEffect(() => {
     if (!ready) return;
     const json = JSON.stringify(payload);
+    if (json === lastJsonRef.current) return;
+    lastJsonRef.current = json;
     webRef.current?.injectJavaScript(`window.GT_UPDATE && window.GT_UPDATE(${json}); true;`);
   }, [ready, payload]);
 

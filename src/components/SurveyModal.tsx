@@ -14,6 +14,7 @@ import * as Location from 'expo-location';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { GlassGrabber } from '@/src/components/AppleGlass';
 import { BrandLogo } from '@/src/components/BrandLogo';
 import { useSettings } from '@/src/context/SettingsContext';
 import { useTheme } from '@/src/context/ThemeContext';
@@ -49,9 +50,9 @@ const CATEGORIES: {
   tint: string;
 }[] = [
   { key: 'tower', label: 'Tower Pin', icon: 'radio-button-on', tint: '#007AFF' },
-  { key: 'angle_point', label: 'Angle Diamond', icon: 'git-commit', tint: '#7C3AED' },
+  { key: 'angle_point', label: 'Angle Diamond', icon: 'git-commit', tint: '#AF52DE' },
   { key: 'substation', label: 'Substation Sq', icon: 'business', tint: '#1C1C1E' },
-  { key: 'crossing', label: 'Crossing Sign', icon: 'warning', tint: '#D97706' },
+  { key: 'crossing', label: 'Crossing Sign', icon: 'warning', tint: '#FF9500' },
 ];
 const SIMPLE_CATEGORIES: {
   key: FeatureCategory;
@@ -60,9 +61,9 @@ const SIMPLE_CATEGORIES: {
   tint: string;
 }[] = [
   { key: 'tower', label: 'Tower', icon: 'radio-button-on', tint: '#007AFF' },
-  { key: 'angle_point', label: 'Angle', icon: 'git-commit', tint: '#7C3AED' },
+  { key: 'angle_point', label: 'Angle', icon: 'git-commit', tint: '#AF52DE' },
   { key: 'substation', label: 'Substation', icon: 'business', tint: '#1C1C1E' },
-  { key: 'crossing', label: 'Crossing', icon: 'warning', tint: '#D97706' },
+  { key: 'crossing', label: 'Crossing', icon: 'warning', tint: '#FF9500' },
 ];
 const QUICK_TOWER_TYPES = ['DA', 'DB', 'DC', 'DD'] as const;
 const TOWER_TYPES = ['DA', 'DB', 'DC', 'DD', 'DE', 'DDA', 'DDB', 'DDC', 'PA', 'PB', 'Gantry'];
@@ -442,7 +443,7 @@ export function SurveyModal({
         },
       ]}
     >
-      <View style={[styles.sectionHeader, { borderBottomColor: colors.border }]}>
+      <View style={[styles.sectionHeader, { borderBottomColor: colors.separator }]}>
         <View style={[styles.stepBadge, { backgroundColor: `${accent}20` }]}>
           <Text style={[styles.stepBadgeText, { color: accent }]}>{step}</Text>
         </View>
@@ -469,8 +470,8 @@ export function SurveyModal({
             { backgroundColor: colors.surface, borderColor: colors.border },
           ]}
         >
-          <View style={[styles.handle, { backgroundColor: colors.border }]} />
-          <View style={[styles.header, { borderBottomColor: colors.border }]}>
+          <GlassGrabber />
+          <View style={[styles.header, { borderBottomColor: colors.separator }]}>
             <BrandLogo size={34} />
             <View style={{ flex: 1 }}>
               <View style={styles.titleRow}>
@@ -507,7 +508,7 @@ export function SurveyModal({
               styles.segmentedWrap,
               {
                 backgroundColor: colors.bg,
-                borderBottomColor: colors.border,
+                borderBottomColor: colors.separator,
               },
             ]}
           >
@@ -522,7 +523,7 @@ export function SurveyModal({
                 activeOpacity={0.85}
                 style={[
                   styles.segmentedPill,
-                  simpleMode && { backgroundColor: '#059669' },
+                  simpleMode && { backgroundColor: '#34C759' },
                 ]}
               >
                 <Ionicons
@@ -671,8 +672,8 @@ export function SurveyModal({
                             style={[
                               styles.chip,
                               {
-                                backgroundColor: circuit === c ? '#059669' : colors.surface,
-                                borderColor: circuit === c ? '#059669' : colors.border,
+                                backgroundColor: circuit === c ? '#34C759' : colors.surface,
+                                borderColor: circuit === c ? '#34C759' : colors.border,
                               },
                             ]}
                           >
@@ -762,7 +763,7 @@ export function SurveyModal({
                 >
                   <View style={styles.simpleStepHeader}>
                     <View style={[styles.stepBadge, { backgroundColor: '#7C3AED22' }]}>
-                      <Text style={[styles.stepBadgeText, { color: '#7C3AED' }]}>2</Text>
+                      <Text style={[styles.stepBadgeText, { color: '#AF52DE' }]}>2</Text>
                     </View>
                     <Text style={[styles.simpleStepTitle, { color: colors.text }]}>
                       Tower No. & Sign
@@ -829,7 +830,7 @@ export function SurveyModal({
                 >
                   <View style={styles.simpleStepHeader}>
                     <View style={[styles.stepBadge, { backgroundColor: '#05966922' }]}>
-                      <Text style={[styles.stepBadgeText, { color: '#059669' }]}>3</Text>
+                      <Text style={[styles.stepBadgeText, { color: '#34C759' }]}>3</Text>
                     </View>
                     <Text style={[styles.simpleStepTitle, { color: colors.text }]}>Location</Text>
                   </View>
@@ -843,14 +844,14 @@ export function SurveyModal({
                         styles.bigGpsBtn,
                         {
                           backgroundColor: colors.successSoft,
-                          borderColor: '#059669',
+                          borderColor: '#34C759',
                         },
                       ]}
                     >
                       {gpsLoading ? (
-                        <ActivityIndicator size="small" color="#059669" />
+                        <ActivityIndicator size="small" color="#34C759" />
                       ) : (
-                        <Ionicons name="locate" size={22} color="#059669" />
+                        <Ionicons name="locate" size={22} color="#34C759" />
                       )}
                       <Text style={styles.bigGpsText}>
                         {gpsLoading ? 'Getting GPS...' : 'Use My GPS'}
@@ -862,7 +863,7 @@ export function SurveyModal({
                         styles.coordPreviewCard,
                         {
                           backgroundColor: colors.surface,
-                          borderColor: hasValidCoords ? '#059669' : colors.border,
+                          borderColor: hasValidCoords ? '#34C759' : colors.border,
                         },
                       ]}
                     >
@@ -871,12 +872,12 @@ export function SurveyModal({
                           <Ionicons
                             name={hasValidCoords ? 'checkmark-circle' : 'location-outline'}
                             size={13}
-                            color={hasValidCoords ? '#059669' : colors.textMuted}
+                            color={hasValidCoords ? '#34C759' : colors.textMuted}
                           />
                           <Text
                             style={[
                               styles.coordStatusLabel,
-                              { color: hasValidCoords ? '#059669' : colors.textMuted },
+                              { color: hasValidCoords ? '#34C759' : colors.textMuted },
                             ]}
                           >
                             {hasValidCoords ? 'Ready' : 'No GPS'}
@@ -1290,8 +1291,8 @@ export function SurveyModal({
                                     style={[
                                       styles.chip,
                                       {
-                                        backgroundColor: active ? '#059669' : colors.surface,
-                                        borderColor: active ? '#059669' : colors.border,
+                                        backgroundColor: active ? '#34C759' : colors.surface,
+                                        borderColor: active ? '#34C759' : colors.border,
                                       },
                                     ]}
                                   >
@@ -1322,7 +1323,7 @@ export function SurveyModal({
               'Symbol & Identity',
               'Pick how this point appears on the map and give it a tower number.',
               'pricetag-outline',
-              '#7C3AED',
+              '#AF52DE',
               <>
                 <Text style={[styles.label, { color: colors.textMuted, marginTop: 0 }]}>
                   MARKER SYMBOL
@@ -1408,7 +1409,7 @@ export function SurveyModal({
               'Coordinates & RL',
               'Use live phone GPS or enter exact Latitude, Longitude & elevation.',
               'locate-outline',
-              '#059669',
+              '#34C759',
               <>
                 <View style={styles.rowBetween}>
                   <Text style={[styles.label, { color: colors.textMuted, marginTop: 0 }]}>
@@ -1649,7 +1650,7 @@ export function SurveyModal({
               'Hardware & Crossings',
               'Tag insulator strings, earthing type & nearby road/rail/river crossings.',
               'warning-outline',
-              '#D97706',
+              '#FF9500',
               <>
                 <Text style={[styles.label, { color: colors.textMuted, marginTop: 0 }]}>
                   INSULATOR / HARDWARE STRING
@@ -1728,7 +1729,7 @@ export function SurveyModal({
                         style={[
                           styles.chip,
                           {
-                            backgroundColor: active ? '#D97706' : colors.surface,
+                            backgroundColor: active ? '#FF9500' : colors.surface,
                             borderColor: active ? '#FDE047' : colors.border,
                           },
                         ]}
@@ -1769,7 +1770,7 @@ export function SurveyModal({
               'Notes & Custom Fields',
               'Record jeep approach directions, remarks or extra key-value tags.',
               'document-text-outline',
-              '#475569',
+              '#636366',
               <>
                 <Text style={[styles.label, { color: colors.textMuted, marginTop: 0 }]}>
                   APPROACH / ACCESS ROAD
@@ -1905,7 +1906,7 @@ export function SurveyModal({
               activeOpacity={0.88}
               style={[
                 styles.saveBtn,
-                { backgroundColor: isEditing ? colors.primary : '#059669' },
+                { backgroundColor: isEditing ? colors.primary : '#34C759' },
               ]}
             >
               {saving ? (
@@ -1968,7 +1969,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: -8 },
     elevation: 20,
   },
-  handle: { width: 42, height: 4, borderRadius: 2, alignSelf: 'center', marginTop: 10 },
+  handle: { width: 36, height: 4.5, borderRadius: 3, alignSelf: 'center', marginTop: 10 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -2010,6 +2011,7 @@ const styles = StyleSheet.create({
   simpleCard: {
     borderWidth: 1,
     borderRadius: 16,
+    borderCurve: 'continuous',
     padding: 13,
   },
   simpleStepHeader: {
@@ -2031,7 +2033,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 9,
@@ -2051,14 +2053,16 @@ const styles = StyleSheet.create({
   simpleInput: {
     borderWidth: 1,
     borderRadius: 14,
+    borderCurve: 'continuous',
     paddingHorizontal: 12,
     height: 44,
     fontSize: 14,
     fontWeight: '700',
   },
   bigLocInput: {
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderRadius: 16,
+    borderCurve: 'continuous',
     paddingHorizontal: 14,
     height: 52,
     fontSize: 20,
@@ -2074,7 +2078,8 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
     paddingHorizontal: 4,
     borderRadius: 16,
-    borderWidth: 1.5,
+    borderCurve: 'continuous',
+    borderWidth: 1,
   },
   symbolTileLabel: { fontSize: 11, fontWeight: '800' },
   gpsSplitRow: { flexDirection: 'row', gap: 9, alignItems: 'stretch' },
@@ -2082,18 +2087,20 @@ const styles = StyleSheet.create({
     flex: 1.05,
     minHeight: 68,
     borderRadius: 16,
-    borderWidth: 1.5,
+    borderCurve: 'continuous',
+    borderWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 7,
     paddingHorizontal: 10,
   },
-  bigGpsText: { fontSize: 14, fontWeight: '900', color: '#059669' },
+  bigGpsText: { fontSize: 14, fontWeight: '900', color: '#34C759' },
   coordPreviewCard: {
     flex: 1.25,
     minHeight: 68,
     borderRadius: 16,
+    borderCurve: 'continuous',
     borderWidth: 1,
     paddingHorizontal: 10,
     paddingVertical: 8,
@@ -2138,6 +2145,7 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 40,
     borderRadius: 14,
+    borderCurve: 'continuous',
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -2155,6 +2163,7 @@ const styles = StyleSheet.create({
   sectionCard: {
     borderWidth: 1,
     borderRadius: 18,
+    borderCurve: 'continuous',
     overflow: 'hidden',
   },
   sectionHeader: {
@@ -2183,6 +2192,7 @@ const styles = StyleSheet.create({
     gap: 10,
     borderWidth: 1,
     borderRadius: 10,
+    borderCurve: 'continuous',
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
@@ -2221,6 +2231,7 @@ const styles = StyleSheet.create({
   input: {
     borderWidth: 1,
     borderRadius: 10,
+    borderCurve: 'continuous',
     paddingHorizontal: 11,
     height: 40,
     fontSize: 13.5,

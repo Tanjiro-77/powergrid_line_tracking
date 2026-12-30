@@ -12,7 +12,7 @@ import {
 import { BlurView } from 'expo-blur';
 import { Ionicons } from '@expo/vector-icons';
 
-import type { BlurTargetRef } from '@/src/components/AppleGlass';
+import { type BlurTargetRef, GlassPanel } from '@/src/components/AppleGlass';
 import { BrandLogo } from '@/src/components/BrandLogo';
 import { useTheme } from '@/src/context/ThemeContext';
 import { searchTowersOffline } from '@/src/db/database';
@@ -124,11 +124,7 @@ export function SearchBar({
         style={[
           styles.bar,
           {
-            backgroundColor: blurTarget
-              ? colors.isDark
-                ? 'rgba(24, 24, 28, 0.56)'
-                : 'rgba(255, 255, 255, 0.64)'
-              : colors.surfaceFloating,
+            backgroundColor: blurTarget ? 'transparent' : colors.surfaceFloating,
             borderColor: focused
               ? colors.primary
               : colors.isDark
@@ -139,7 +135,6 @@ export function SearchBar({
               : colors.isDark
                 ? colors.glassRimTop
                 : colors.glassRim,
-            overflow: 'hidden',
           },
         ]}
       >
@@ -147,12 +142,36 @@ export function SearchBar({
           <BlurView
             tint={colors.isDark ? 'systemMaterialDark' : 'systemMaterialLight'}
             intensity={58}
-            blurReductionFactor={3.5}
+            blurReductionFactor={4.5}
             blurTarget={blurTarget}
             blurMethod="dimezisBlurViewSdk31Plus"
-            style={[StyleSheet.absoluteFill, { borderRadius: 26 }]}
+            style={[StyleSheet.absoluteFill, { borderRadius: 25 }]}
           />
         )}
+        <View
+          pointerEvents="none"
+          style={[
+            StyleSheet.absoluteFill,
+            {
+              backgroundColor: blurTarget
+                ? colors.isDark
+                  ? 'rgba(24, 24, 28, 0.54)'
+                  : 'rgba(255, 255, 255, 0.62)'
+                : 'transparent',
+            },
+          ]}
+        />
+        <View
+          pointerEvents="none"
+          style={[
+            styles.barRim,
+            {
+              backgroundColor: colors.isDark
+                ? 'rgba(255, 255, 255, 0.16)'
+                : 'rgba(255, 255, 255, 0.92)',
+            },
+          ]}
+        />
         <View
           style={[
             styles.searchBadge,
@@ -202,11 +221,7 @@ export function SearchBar({
         <View
           style={[
             styles.divider,
-            {
-              backgroundColor: colors.isDark
-                ? 'rgba(148, 163, 184, 0.2)'
-                : colors.border,
-            },
+            { backgroundColor: colors.separator },
           ]}
         />
         <TouchableOpacity
@@ -216,14 +231,12 @@ export function SearchBar({
             styles.layersBtn,
             {
               backgroundColor:
-                visibleLineCount > 0
-                  ? colors.infoSoft
-                  : colors.surfaceAlt,
+                visibleLineCount > 0 ? colors.infoSoft : colors.surfaceAlt,
               borderColor:
                 visibleLineCount > 0
                   ? colors.isDark
-                    ? 'rgba(56, 189, 248, 0.35)'
-                    : 'rgba(2, 132, 199, 0.28)'
+                    ? 'rgba(10, 132, 255, 0.36)'
+                    : 'rgba(0, 122, 255, 0.25)'
                   : colors.border,
             },
           ]}
@@ -231,44 +244,28 @@ export function SearchBar({
         >
           <Ionicons
             name="layers"
-            size={16}
+            size={15}
             color={visibleLineCount > 0 ? colors.primary : colors.text}
           />
           <Text
             style={[
-              styles.layersLabel,
+              styles.layersCount,
               { color: visibleLineCount > 0 ? colors.primary : colors.text },
             ]}
           >
-            Layers
+            {visibleLineCount}
           </Text>
-          <View
-            style={[
-              styles.countBadge,
-              {
-                backgroundColor:
-                  visibleLineCount > 0 ? colors.primary : colors.textMuted,
-              },
-            ]}
-          >
-            <Text style={[styles.countBadgeText, { color: colors.primaryText }]}>
-              {visibleLineCount}
-            </Text>
-          </View>
         </TouchableOpacity>
       </View>
 
       {showTipsDropdown && (
-        <View
-          style={[
-            styles.dropdown,
-            {
-              backgroundColor: colors.surface,
-              borderColor: colors.isDark
-                ? 'rgba(148, 163, 184, 0.24)'
-                : colors.border,
-            },
-          ]}
+        <GlassPanel
+          floating
+          strong
+          radius={22}
+          intensity={62}
+          blurTarget={blurTarget}
+          style={styles.dropdown}
         >
           <View style={styles.tipsBody}>
             <View style={styles.tipsHeader}>
@@ -291,7 +288,9 @@ export function SearchBar({
                   style={[
                     styles.chip,
                     {
-                      backgroundColor: colors.isDark ? colors.surfaceAlt : colors.bg,
+                      backgroundColor: colors.isDark
+                        ? 'rgba(118, 118, 128, 0.26)'
+                        : 'rgba(118, 118, 128, 0.12)',
                       borderColor: colors.border,
                     },
                   ]}
@@ -304,25 +303,22 @@ export function SearchBar({
               ))}
             </View>
           </View>
-        </View>
+        </GlassPanel>
       )}
 
       {showResultsDropdown && (
-        <View
-          style={[
-            styles.dropdown,
-            {
-              backgroundColor: colors.surface,
-              borderColor: colors.isDark
-                ? 'rgba(148, 163, 184, 0.24)'
-                : colors.border,
-            },
-          ]}
+        <GlassPanel
+          floating
+          strong
+          radius={22}
+          intensity={62}
+          blurTarget={blurTarget}
+          style={styles.dropdown}
         >
           {coordHit && (
             <TouchableOpacity
               onPress={handleSelectCoord}
-              style={[styles.resultRow, { borderBottomColor: colors.border }]}
+              style={[styles.resultRow, { borderBottomColor: colors.separator }]}
             >
               <View style={[styles.swatch, { backgroundColor: colors.primary }]}>
                 <Ionicons name="navigate" size={14} color={colors.primaryText} />
@@ -348,7 +344,7 @@ export function SearchBar({
               renderItem={({ item }) => (
                 <TouchableOpacity
                   onPress={() => handleSelectTower(item)}
-                  style={[styles.resultRow, { borderBottomColor: colors.border }]}
+                  style={[styles.resultRow, { borderBottomColor: colors.separator }]}
                 >
                   <View
                     style={[
@@ -400,7 +396,7 @@ export function SearchBar({
               </Text>
             </View>
           ) : null}
-        </View>
+        </GlassPanel>
       )}
     </View>
   );
@@ -413,23 +409,32 @@ const styles = StyleSheet.create({
   bar: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 26,
+    borderRadius: 25,
     borderCurve: 'continuous',
     borderWidth: StyleSheet.hairlineWidth,
     borderTopWidth: 1,
     paddingLeft: 8,
-    paddingRight: 6,
+    paddingRight: 7,
     height: 50,
+    overflow: 'hidden',
     elevation: 12,
     shadowColor: '#000',
     shadowOpacity: 0.24,
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 6 },
   },
+  barRim: {
+    position: 'absolute',
+    top: 0,
+    left: 18,
+    right: 18,
+    height: 1,
+  },
   searchBadge: {
     width: 34,
     height: 34,
     borderRadius: 17,
+    borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 4,
@@ -445,52 +450,29 @@ const styles = StyleSheet.create({
   },
   divider: {
     width: StyleSheet.hairlineWidth,
-    height: 26,
-    marginHorizontal: 5,
+    height: 24,
+    marginHorizontal: 6,
   },
   layersBtn: {
-    position: 'relative',
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    minWidth: 50,
-    height: 38,
-    paddingHorizontal: 8,
-    borderRadius: 19,
-    borderWidth: 1,
+    gap: 5,
+    height: 34,
+    paddingHorizontal: 11,
+    borderRadius: 17,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
   },
-  layersLabel: {
-    fontSize: 9.5,
+  layersCount: {
+    fontSize: 13,
     fontWeight: '800',
-    letterSpacing: 0.2,
-    marginTop: 1,
-  },
-  countBadge: {
-    position: 'absolute',
-    top: -5,
-    right: -4,
-    minWidth: 18,
-    height: 18,
-    paddingHorizontal: 4,
-    borderRadius: 9,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  countBadgeText: {
-    fontSize: 10,
-    fontWeight: '900',
+    fontVariant: ['tabular-nums'],
     includeFontPadding: false,
   },
   dropdown: {
     marginTop: 7,
-    borderRadius: 16,
-    borderWidth: 1,
-    overflow: 'hidden',
     maxHeight: 290,
-    elevation: 8,
-    shadowColor: '#000',
-    shadowOpacity: 0.24,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
   },
   tipsBody: {
     paddingHorizontal: 14,
@@ -528,6 +510,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 20,
+    borderCurve: 'continuous',
     borderWidth: 1,
   },
   chipText: {
@@ -549,6 +532,7 @@ const styles = StyleSheet.create({
     width: 24,
     height: 24,
     borderRadius: 16,
+    borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',
   },

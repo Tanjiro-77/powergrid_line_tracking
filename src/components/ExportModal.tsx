@@ -14,6 +14,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { GlassGrabber } from '@/src/components/AppleGlass';
 import { BrandLogo } from '@/src/components/BrandLogo';
 import { useSettings } from '@/src/context/SettingsContext';
 import { useTheme } from '@/src/context/ThemeContext';
@@ -191,7 +192,7 @@ export function ExportModal({
     value: boolean,
     onChange: (v: boolean) => void
   ) => (
-    <View style={[styles.toggleRow, { borderBottomColor: colors.border }]}>
+    <View style={[styles.toggleRow, { borderBottomColor: colors.separator }]}>
       <View style={{ flex: 1, paddingRight: 10 }}>
         <Text style={[styles.toggleLabel, { color: colors.text }]}>{label}</Text>
         <Text style={[styles.toggleSub, { color: colors.textMuted }]}>{sub}</Text>
@@ -216,8 +217,8 @@ export function ExportModal({
             { backgroundColor: colors.surface, borderColor: colors.border },
           ]}
         >
-          <View style={[styles.handle, { backgroundColor: colors.border }]} />
-          <View style={[styles.header, { borderBottomColor: colors.border }]}>
+          <GlassGrabber />
+          <View style={[styles.header, { borderBottomColor: colors.separator }]}>
             <BrandLogo size={36} />
             <View style={{ flex: 1 }}>
               <Text style={[styles.title, { color: colors.text }]}>
@@ -424,7 +425,7 @@ export function ExportModal({
                           styles.lineRow,
                           idx < lines.length - 1 && {
                             borderBottomWidth: StyleSheet.hairlineWidth,
-                            borderBottomColor: colors.border,
+                            borderBottomColor: colors.separator,
                           },
                         ]}
                       >
@@ -630,7 +631,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: -8 },
     elevation: 20,
   },
-  handle: { width: 42, height: 4, borderRadius: 2, alignSelf: 'center', marginTop: 10 },
+  handle: { width: 36, height: 4.5, borderRadius: 3, alignSelf: 'center', marginTop: 10 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -691,6 +692,7 @@ const styles = StyleSheet.create({
   input: {
     borderWidth: 1,
     borderRadius: 14,
+    borderCurve: 'continuous',
     paddingHorizontal: 12,
     height: 42,
     fontSize: 14,
@@ -730,6 +732,7 @@ const styles = StyleSheet.create({
     flex: 1,
     borderWidth: 1,
     borderRadius: 16,
+    borderCurve: 'continuous',
     paddingVertical: 9,
     paddingHorizontal: 8,
     alignItems: 'center',

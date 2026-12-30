@@ -14,6 +14,7 @@ import * as Clipboard from 'expo-clipboard';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { GlassGrabber } from '@/src/components/AppleGlass';
 import { BrandLogo } from '@/src/components/BrandLogo';
 import {
   getReadableOnColor,
@@ -209,7 +210,7 @@ export function TowerSheet({
             { backgroundColor: colors.surface, borderColor: colors.border },
           ]}
         >
-          <View style={[styles.handle, { backgroundColor: colors.border }]} />
+          <GlassGrabber />
 
           {/* Header */}
           <View style={styles.header}>
@@ -338,7 +339,7 @@ export function TowerSheet({
                   `Loc ${tower.locNo || tower.name}`
                 )
               }
-              style={[styles.primaryCta, { backgroundColor: '#059669' }]}
+              style={[styles.primaryCta, { backgroundColor: '#34C759' }]}
               activeOpacity={0.85}
             >
               <Ionicons name="navigate" size={20} color="#FFFFFF" />
@@ -775,7 +776,7 @@ const styles = StyleSheet.create({
   handle: {
     width: 36,
     height: 4.5,
-    borderRadius: 2,
+    borderRadius: 3,
     alignSelf: 'center',
     marginTop: 10,
   },
@@ -836,6 +837,7 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
+    borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -890,6 +892,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     height: 40,
     borderRadius: 10,
+    borderCurve: 'continuous',
     borderWidth: 1,
   },
   adjText: {
@@ -942,6 +945,7 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
     paddingHorizontal: 6,
     borderRadius: 16,
+    borderCurve: 'continuous',
     borderWidth: 1,
     gap: 3,
   },
@@ -949,6 +953,7 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 10,
+    borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 2,
@@ -968,6 +973,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 9,
     borderRadius: 10,
+    borderCurve: 'continuous',
     borderWidth: 1,
     marginBottom: 12,
   },
@@ -999,6 +1005,7 @@ const styles = StyleSheet.create({
   },
   coordCard: {
     borderRadius: 16,
+    borderCurve: 'continuous',
     borderWidth: 1,
     paddingHorizontal: 13,
     paddingVertical: 10,
@@ -1045,6 +1052,7 @@ const styles = StyleSheet.create({
   },
   table: {
     borderRadius: 16,
+    borderCurve: 'continuous',
     borderWidth: 1,
     overflow: 'hidden',
     marginBottom: 14,
@@ -1073,6 +1081,7 @@ const styles = StyleSheet.create({
   },
   patrolBox: {
     borderRadius: 16,
+    borderCurve: 'continuous',
     borderWidth: 1,
     padding: 12,
     marginBottom: 14,
@@ -1099,6 +1108,7 @@ const styles = StyleSheet.create({
   remarkInput: {
     borderWidth: 1,
     borderRadius: 10,
+    borderCurve: 'continuous',
     paddingHorizontal: 12,
     paddingVertical: 9,
     fontSize: 13.5,
@@ -1121,6 +1131,7 @@ const styles = StyleSheet.create({
   },
   logItem: {
     borderRadius: 14,
+    borderCurve: 'continuous',
     borderWidth: 1,
     padding: 11,
     marginBottom: 7,
@@ -1164,6 +1175,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 13,
     paddingVertical: 12,
     borderRadius: 16,
+    borderCurve: 'continuous',
     borderWidth: 1,
   },
   attrToggleLeft: {

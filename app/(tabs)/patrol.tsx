@@ -283,226 +283,189 @@ export default function PatrolScreen() {
         }
       />
 
-      {/* Unified Pro Titanium Patrol KPI Bar */}
-      <GlassScreenEnter triggerKey="patrol-kpi">
-      <View
-        style={[
-          styles.statsStrip,
-          { backgroundColor: colors.surface, borderColor: colors.border },
-        ]}
-      >
-        <TouchableOpacity
-          activeOpacity={0.75}
-          onPress={() => setStatusFilter('ALL')}
-          style={{ flex: 1, alignItems: 'center' }}
-        >
-          <Text style={[styles.statValue, { color: statusFilter === 'ALL' ? colors.primary : colors.text }]}>
-            {stats.total}
-          </Text>
-          <Text style={[styles.statLabel, { color: colors.textMuted }]}>Total</Text>
-        </TouchableOpacity>
-        <View style={{ width: StyleSheet.hairlineWidth, backgroundColor: colors.border, alignSelf: 'stretch' }} />
-        <TouchableOpacity
-          activeOpacity={0.75}
-          onPress={() => setStatusFilter(statusFilter === 'OK' ? 'ALL' : 'OK')}
-          style={{ flex: 1, alignItems: 'center' }}
-        >
-          <Text style={[styles.statValue, { color: colors.success }]}>{stats.ok}</Text>
-          <Text style={[styles.statLabel, { color: colors.textMuted }]}>OK</Text>
-        </TouchableOpacity>
-        <View style={{ width: StyleSheet.hairlineWidth, backgroundColor: colors.border, alignSelf: 'stretch' }} />
-        <View style={{ flex: 1, alignItems: 'center' }}>
-          <Text style={[styles.statValue, { color: stats.issues > 0 ? colors.danger : colors.text }]}>
-            {stats.issues}
-          </Text>
-          <Text style={[styles.statLabel, { color: stats.issues > 0 ? colors.danger : colors.textMuted }]}>
-            Issues
-          </Text>
-        </View>
-      </View>
-      </GlassScreenEnter>
-
-      {/* Search Logs Input */}
-      <View style={styles.searchWrap}>
-        <View
-          style={[
-            styles.searchBox,
-            { backgroundColor: colors.surface, borderColor: colors.border },
-          ]}
-        >
-          <Ionicons name="search-outline" size={17} color={colors.textMuted} />
-          <TextInput
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            placeholder="Search Loc No., line name, or remark..."
-            placeholderTextColor={colors.textMuted}
-            returnKeyType="search"
-            style={[styles.searchInput, { color: colors.text }]}
-          />
-          {searchQuery.length > 0 && (
-            <TouchableOpacity
-              onPress={() => setSearchQuery('')}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              accessibilityLabel="Clear search"
-            >
-              <Ionicons name="close-circle" size={18} color={colors.textMuted} />
-            </TouchableOpacity>
-          )}
-        </View>
-        {settings.keepScreenSimple && (
-          <Text style={[styles.helperHint, { color: colors.textMuted }]}>
-            Tap + Add Log to record any issue (Tree, Tripping, OK, etc.) for a tower.
-          </Text>
-        )}
-      </View>
-
-      {/* Status filters + clear button */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.filterScroll}
-        contentContainerStyle={styles.filterRow}
-      >
-        <TouchableOpacity
-          onPress={() => setStatusFilter('ALL')}
-          style={[
-            styles.chip,
-            {
-              backgroundColor: statusFilter === 'ALL' ? colors.primary : colors.surface,
-              borderColor: statusFilter === 'ALL' ? colors.primary : colors.border,
-            },
-          ]}
-        >
-          <Ionicons
-            name="layers-outline"
-            size={13}
-            color={statusFilter === 'ALL' ? colors.primaryText : colors.textSecondary}
-          />
-          <Text
-            style={[
-              styles.chipText,
-              { color: statusFilter === 'ALL' ? colors.primaryText : colors.text },
-            ]}
-          >
-            All
-          </Text>
-          <View
-            style={[
-              styles.chipCountPill,
-              {
-                backgroundColor:
-                  statusFilter === 'ALL'
-                    ? colors.isDark
-                      ? 'rgba(6, 19, 37, 0.22)'
-                      : 'rgba(255, 255, 255, 0.24)'
-                    : colors.surfaceAlt,
-              },
-            ]}
-          >
-            <Text
-              style={[
-                styles.chipCountText,
-                { color: statusFilter === 'ALL' ? colors.primaryText : colors.textSecondary },
-              ]}
-            >
-              {stats.total}
-            </Text>
-          </View>
-        </TouchableOpacity>
-
-        {PATROL_STATUS_LIST.map((st) => {
-          const meta = PATROL_STATUS_META[st];
-          const active = statusFilter === st;
-          const count = stats.counts[st];
-          return (
-            <TouchableOpacity
-              key={st}
-              onPress={() => setStatusFilter(st)}
-              style={[
-                styles.chip,
-                {
-                  backgroundColor: active ? meta.color : colors.surface,
-                  borderColor: active ? meta.color : colors.border,
-                },
-              ]}
-            >
-              <Ionicons
-                name={meta.icon as keyof typeof Ionicons.glyphMap}
-                size={13}
-                color={
-                  active
-                    ? '#FFFFFF'
-                    : colors.isDark
-                      ? PATROL_STATUS_DARK_TEXT[st]
-                      : meta.color
-                }
-              />
-              <Text
-                style={[
-                  styles.chipText,
-                  {
-                    color: active
-                      ? '#FFFFFF'
-                      : colors.isDark
-                        ? PATROL_STATUS_DARK_TEXT[st]
-                        : meta.color,
-                  },
-                ]}
-              >
-                {meta.label}
-              </Text>
-              <View
-                style={[
-                  styles.chipCountPill,
-                  {
-                    backgroundColor: active
-                      ? 'rgba(255,255,255,0.24)'
-                      : colors.isDark
-                        ? meta.bgDark
-                        : meta.bgLight,
-                  },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.chipCountText,
-                    {
-                      color: active
-                        ? '#FFFFFF'
-                        : colors.isDark
-                          ? PATROL_STATUS_DARK_TEXT[st]
-                          : meta.color,
-                    },
-                  ]}
-                >
-                  {count}
-                </Text>
-              </View>
-            </TouchableOpacity>
-          );
-        })}
-
-        {clearableCount > 0 && (
-          <TouchableOpacity
-            onPress={handleClearFiltered}
-            style={[
-              styles.chip,
-              { backgroundColor: colors.dangerSoft, borderColor: colors.danger },
-            ]}
-          >
-            <Ionicons name="trash-outline" size={13} color={colors.danger} />
-            <Text style={[styles.chipText, { color: colors.danger }]}>
-              {statusFilter === 'ALL' ? 'Clear All' : 'Clear Status'}
-            </Text>
-          </TouchableOpacity>
-        )}
-      </ScrollView>
-
       <FlatList
         data={filteredLogs}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.list}
         keyboardShouldPersistTaps="handled"
+        initialNumToRender={10}
+        maxToRenderPerBatch={10}
+        windowSize={5}
+        removeClippedSubviews
+        ListHeaderComponent={
+          <GlassScreenEnter triggerKey="patrol-hdr">
+            {/* Compact Apple Inset Stats Ribbon */}
+            <View
+              style={[
+                styles.statsStrip,
+                {
+                  marginHorizontal: 0,
+                  backgroundColor: colors.surface,
+                  borderColor: colors.isDark ? colors.glassRim : colors.glassOuter,
+                  borderTopColor: colors.isDark ? colors.glassRimTop : colors.glassRim,
+                },
+              ]}
+            >
+              <TouchableOpacity
+                activeOpacity={0.75}
+                onPress={() => setStatusFilter('ALL')}
+                style={{ flex: 1, alignItems: 'center' }}
+              >
+                <Text style={[styles.statValue, { color: statusFilter === 'ALL' ? colors.primary : colors.text }]}>
+                  {stats.total}
+                </Text>
+                <Text style={[styles.statLabel, { color: colors.textMuted }]}>Total</Text>
+              </TouchableOpacity>
+              <View style={{ width: StyleSheet.hairlineWidth, backgroundColor: colors.separator, alignSelf: 'stretch' }} />
+              <TouchableOpacity
+                activeOpacity={0.75}
+                onPress={() => setStatusFilter(statusFilter === 'OK' ? 'ALL' : 'OK')}
+                style={{ flex: 1, alignItems: 'center' }}
+              >
+                <Text style={[styles.statValue, { color: colors.success }]}>{stats.ok}</Text>
+                <Text style={[styles.statLabel, { color: colors.textMuted }]}>OK</Text>
+              </TouchableOpacity>
+              <View style={{ width: StyleSheet.hairlineWidth, backgroundColor: colors.separator, alignSelf: 'stretch' }} />
+              <View style={{ flex: 1, alignItems: 'center' }}>
+                <Text style={[styles.statValue, { color: stats.issues > 0 ? colors.danger : colors.text }]}>
+                  {stats.issues}
+                </Text>
+                <Text style={[styles.statLabel, { color: stats.issues > 0 ? colors.danger : colors.textMuted }]}>
+                  Issues
+                </Text>
+              </View>
+            </View>
+
+            {/* iOS Spotlight Search Bar */}
+            <View
+              style={[
+                styles.searchBox,
+                {
+                  backgroundColor: colors.glassTrack,
+                  borderColor: 'transparent',
+                  borderRadius: 13,
+                  marginBottom: settings.keepScreenSimple ? 5 : 10,
+                },
+              ]}
+            >
+              <Ionicons name="search" size={16} color={colors.textMuted} />
+              <TextInput
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+                placeholder="Search Loc No., line or remark..."
+                placeholderTextColor={colors.textMuted}
+                returnKeyType="search"
+                style={[styles.searchInput, { color: colors.text }]}
+              />
+              {searchQuery.length > 0 && (
+                <TouchableOpacity
+                  onPress={() => setSearchQuery('')}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  accessibilityLabel="Clear search"
+                >
+                  <Ionicons name="close-circle" size={17} color={colors.textMuted} />
+                </TouchableOpacity>
+              )}
+            </View>
+            {settings.keepScreenSimple && (
+              <Text style={[styles.helperHint, { color: colors.textMuted, marginTop: 0, marginBottom: 9 }]}>
+                Tap + above to log any tower status offline.
+              </Text>
+            )}
+
+            {/* Status filter chips */}
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={{ marginHorizontal: -16, marginBottom: 10 }}
+              contentContainerStyle={styles.filterRow}
+            >
+              <TouchableOpacity
+                onPress={() => setStatusFilter('ALL')}
+                style={[
+                  styles.chip,
+                  {
+                    backgroundColor: statusFilter === 'ALL' ? colors.primary : colors.glassTrack,
+                    borderColor: 'transparent',
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.chipText,
+                    { color: statusFilter === 'ALL' ? '#FFFFFF' : colors.text },
+                  ]}
+                >
+                  All
+                </Text>
+                <View
+                  style={[
+                    styles.chipCountPill,
+                    {
+                      backgroundColor:
+                        statusFilter === 'ALL' ? 'rgba(255,255,255,0.24)' : colors.surface,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.chipCountText,
+                      { color: statusFilter === 'ALL' ? '#FFFFFF' : colors.textSecondary },
+                    ]}
+                  >
+                    {stats.total}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+
+              {PATROL_STATUS_LIST.map((st) => {
+                const meta = PATROL_STATUS_META[st];
+                const active = statusFilter === st;
+                const count = stats.counts[st];
+                const fg = active ? '#FFFFFF' : colors.isDark ? PATROL_STATUS_DARK_TEXT[st] : meta.color;
+                return (
+                  <TouchableOpacity
+                    key={st}
+                    onPress={() => setStatusFilter(st)}
+                    style={[
+                      styles.chip,
+                      {
+                        backgroundColor: active ? meta.color : colors.glassTrack,
+                        borderColor: 'transparent',
+                      },
+                    ]}
+                  >
+                    <Ionicons name={meta.icon as keyof typeof Ionicons.glyphMap} size={13} color={fg} />
+                    <Text style={[styles.chipText, { color: fg }]}>{meta.label}</Text>
+                    <View
+                      style={[
+                        styles.chipCountPill,
+                        { backgroundColor: active ? 'rgba(255,255,255,0.24)' : colors.surface },
+                      ]}
+                    >
+                      <Text style={[styles.chipCountText, { color: fg }]}>{count}</Text>
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+
+              {clearableCount > 0 && (
+                <TouchableOpacity
+                  onPress={handleClearFiltered}
+                  style={[
+                    styles.chip,
+                    { backgroundColor: colors.dangerSoft, borderColor: 'transparent' },
+                  ]}
+                >
+                  <Ionicons name="trash-outline" size={13} color={colors.danger} />
+                  <Text style={[styles.chipText, { color: colors.danger }]}>
+                    {statusFilter === 'ALL' ? 'Clear All' : 'Clear'}
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </ScrollView>
+          </GlassScreenEnter>
+        }
         ListEmptyComponent={
           <View
             style={[
@@ -546,7 +509,7 @@ export default function PatrolScreen() {
             >
               <View style={[styles.stripe, { backgroundColor: meta?.color || colors.primary }]} />
               <View style={styles.cardBody}>
-                <View style={styles.topRow}>
+                <View style={[styles.topRow, { flexWrap: 'wrap', gap: 6 }]}>
                   <View
                     style={[
                       styles.statusBadge,
@@ -562,8 +525,45 @@ export default function PatrolScreen() {
                       {meta.label}
                     </Text>
                   </View>
-                  <Text style={[styles.timeText, { color: colors.textMuted }]}>
-                    {new Date(item.createdAt).toLocaleString()}
+                  {item.status !== 'OK' && (() => {
+                    const wf = workflowMap[item.id] || 'Open';
+                    const wfColor =
+                      wf === 'Resolved'
+                        ? colors.success
+                        : wf === 'In Progress'
+                          ? colors.warning
+                          : colors.danger;
+                    const wfBg =
+                      wf === 'Resolved'
+                        ? colors.successSoft
+                        : wf === 'In Progress'
+                          ? colors.warningSoft
+                          : colors.dangerSoft;
+                    return (
+                      <TouchableOpacity
+                        onPress={() => cycleDefectState(item.id)}
+                        activeOpacity={0.75}
+                        style={[styles.statusBadge, { backgroundColor: wfBg }]}
+                      >
+                        <Ionicons
+                          name={
+                            wf === 'Resolved'
+                              ? 'checkmark-done'
+                              : wf === 'In Progress'
+                                ? 'time-outline'
+                                : 'alert-circle-outline'
+                          }
+                          size={12}
+                          color={wfColor}
+                        />
+                        <Text style={[styles.statusText, { color: wfColor }]}>
+                          {wf}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })()}
+                  <Text style={[styles.timeText, { color: colors.textMuted, marginLeft: 'auto' }]}>
+                    {new Date(item.createdAt).toLocaleDateString()}
                   </Text>
                 </View>
 
@@ -604,7 +604,7 @@ export default function PatrolScreen() {
                     style={[
                       styles.remarkBox,
                       {
-                        backgroundColor: colors.bg,
+                        backgroundColor: colors.isDark ? '#2C2C2E' : '#F2F2F7',
                         borderLeftColor: meta.color,
                       },
                     ]}
@@ -613,53 +613,7 @@ export default function PatrolScreen() {
                   </View>
                 ) : null}
 
-                <View style={[styles.footerRow, { borderTopColor: colors.border }]}>
-                  {item.status !== 'OK' && (
-                    <TouchableOpacity
-                      onPress={() => cycleDefectState(item.id)}
-                      style={[
-                        styles.fBtn,
-                        styles.fBtnDivider,
-                        { borderRightColor: colors.border },
-                      ]}
-                    >
-                      <Ionicons
-                        name={
-                          (workflowMap[item.id] || 'Open') === 'Resolved'
-                            ? 'checkmark-done'
-                            : (workflowMap[item.id] || 'Open') === 'In Progress'
-                              ? 'time-outline'
-                              : 'alert-circle-outline'
-                        }
-                        size={15}
-                        color={
-                          (workflowMap[item.id] || 'Open') === 'Resolved'
-                            ? '#059669'
-                            : (workflowMap[item.id] || 'Open') === 'In Progress'
-                              ? '#D97706'
-                              : '#DC2626'
-                        }
-                      />
-                      <Text
-                        style={[
-                          styles.fBtnText,
-                          {
-                            color:
-                              (workflowMap[item.id] || 'Open') === 'Resolved'
-                                ? '#059669'
-                                : (workflowMap[item.id] || 'Open') === 'In Progress'
-                                  ? '#D97706'
-                                  : '#DC2626',
-                          },
-                        ]}
-                        numberOfLines={1}
-                      >
-                        {workflowMap[item.id] === 'In Progress'
-                          ? 'Progress'
-                          : workflowMap[item.id] || 'Open'}
-                      </Text>
-                    </TouchableOpacity>
-                  )}
+                <View style={[styles.footerRow, { borderTopColor: colors.separator }]}>
                   <TouchableOpacity
                     onPress={() => {
                       requestMapJump({ type: 'tower', towerId: item.towerId, zoom: 17 });
@@ -668,7 +622,7 @@ export default function PatrolScreen() {
                     style={[
                       styles.fBtn,
                       styles.fBtnDivider,
-                      { borderRightColor: colors.border },
+                      { borderRightColor: colors.separator },
                     ]}
                   >
                     <Ionicons name="locate-outline" size={16} color={colors.primary} />
@@ -679,7 +633,7 @@ export default function PatrolScreen() {
                     style={[
                       styles.fBtn,
                       styles.fBtnDivider,
-                      { borderRightColor: colors.border },
+                      { borderRightColor: colors.separator },
                     ]}
                   >
                     <Ionicons name="create-outline" size={16} color={colors.text} />
@@ -690,7 +644,7 @@ export default function PatrolScreen() {
                     style={[
                       styles.fBtn,
                       styles.fBtnDivider,
-                      { borderRightColor: colors.border },
+                      { borderRightColor: colors.separator },
                     ]}
                   >
                     <Ionicons name="share-social-outline" size={16} color={colors.textSecondary} />
@@ -926,8 +880,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   addHeaderBtn: {
-    backgroundColor: '#059669',
-    borderColor: '#059669',
+    backgroundColor: '#34C759',
+    borderColor: '#34C759',
   },
   headerBtnText: { fontSize: 12, fontWeight: '800' },
   statsStrip: {
@@ -1161,7 +1115,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   modalSaveBtn: {
-    backgroundColor: '#059669',
+    backgroundColor: '#34C759',
   },
   modalBtnText: { fontSize: 14.5, fontWeight: '800' },
 });

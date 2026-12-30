@@ -120,48 +120,48 @@ function resolveAppearance(item: QueuedAlert, isDark: boolean): AlertAppearance 
     const useTrash = hasDestructive || DESTRUCTIVE_ICON_RE.test(combined);
     return {
       tone,
-      accent: '#EF4444',
+      accent: '#FF3B30',
       haloBg: isDark ? 'rgba(239, 68, 68, 0.18)' : 'rgba(239, 68, 68, 0.12)',
       borderTint: isDark ? 'rgba(248, 113, 113, 0.34)' : 'rgba(239, 68, 68, 0.28)',
       badgeBg: isDark ? 'rgba(239, 68, 68, 0.2)' : '#FEF2F2',
-      badgeText: isDark ? '#FCA5A5' : '#DC2626',
+      badgeText: isDark ? '#FCA5A5' : '#FF3B30',
       tag: hasDestructive ? 'CONFIRM ACTION' : 'ATTENTION',
       icon: useTrash ? 'trash' : 'warning',
-      primaryBg: '#EF4444',
+      primaryBg: '#FF3B30',
       primaryText: '#FFFFFF',
-      shadowColor: '#EF4444',
+      shadowColor: '#FF3B30',
     };
   }
 
   if (tone === 'success') {
     return {
       tone,
-      accent: '#059669',
+      accent: '#34C759',
       haloBg: isDark ? 'rgba(16, 185, 129, 0.18)' : 'rgba(5, 150, 105, 0.12)',
       borderTint: isDark ? 'rgba(52, 211, 153, 0.34)' : 'rgba(5, 150, 105, 0.26)',
       badgeBg: isDark ? 'rgba(16, 185, 129, 0.2)' : '#ECFDF5',
-      badgeText: isDark ? '#6EE7B7' : '#059669',
+      badgeText: isDark ? '#6EE7B7' : '#34C759',
       tag: 'SUCCESS',
       icon: 'checkmark',
-      primaryBg: '#059669',
+      primaryBg: '#34C759',
       primaryText: '#FFFFFF',
-      shadowColor: '#059669',
+      shadowColor: '#34C759',
     };
   }
 
   if (tone === 'warning') {
     return {
       tone,
-      accent: '#D97706',
+      accent: '#FF9500',
       haloBg: isDark ? 'rgba(245, 158, 11, 0.18)' : 'rgba(217, 119, 6, 0.12)',
       borderTint: isDark ? 'rgba(251, 191, 36, 0.34)' : 'rgba(217, 119, 6, 0.28)',
       badgeBg: isDark ? 'rgba(245, 158, 11, 0.2)' : '#FFFBEB',
       badgeText: isDark ? '#FCD34D' : '#B45309',
       tag: 'HEADS UP',
       icon: 'warning',
-      primaryBg: '#D97706',
+      primaryBg: '#FF9500',
       primaryText: '#FFFFFF',
-      shadowColor: '#D97706',
+      shadowColor: '#FF9500',
     };
   }
 
@@ -305,11 +305,11 @@ export const GridAlertHost: React.FC = () => {
 
   const menuOptionBg = isDark ? 'rgba(56, 189, 248, 0.12)' : '#F0F9FF';
   const menuOptionBorder = isDark ? 'rgba(56, 189, 248, 0.28)' : 'rgba(2, 132, 199, 0.24)';
-  const menuOptionText = isDark ? '#F8FAFC' : '#1C1C1E';
+  const menuOptionText = isDark ? '#F2F2F7' : '#1C1C1E';
 
   const menuDangerBg = isDark ? 'rgba(239, 68, 68, 0.16)' : '#FEF2F2';
   const menuDangerBorder = isDark ? 'rgba(248, 113, 113, 0.32)' : 'rgba(239, 68, 68, 0.25)';
-  const menuDangerText = isDark ? '#F87171' : '#DC2626';
+  const menuDangerText = isDark ? '#F87171' : '#FF3B30';
 
   const renderStandardButton = (btn: AlertButton, idx: number) => {
     const isCancel = btn.style === 'cancel';
@@ -336,9 +336,9 @@ export const GridAlertHost: React.FC = () => {
       );
     }
 
-    const bg = isDestructive ? '#EF4444' : appearance.primaryBg;
+    const bg = isDestructive ? '#FF3B30' : appearance.primaryBg;
     const fg = isDestructive ? '#FFFFFF' : appearance.primaryText;
-    const shadow = isDestructive ? '#EF4444' : appearance.shadowColor;
+    const shadow = isDestructive ? '#FF3B30' : appearance.shadowColor;
 
     return (
       <TouchableOpacity
@@ -550,7 +550,7 @@ const styles = StyleSheet.create({
     maxHeight: '86%',
     borderRadius: 28,
     borderCurve: 'continuous',
-    borderWidth: 1.5,
+    borderWidth: 1,
     overflow: 'hidden',
     alignItems: 'center',
     paddingTop: 22,
@@ -577,6 +577,7 @@ const styles = StyleSheet.create({
     width: 74,
     height: 74,
     borderRadius: 24,
+    borderCurve: 'continuous',
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -585,6 +586,7 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 16,
+    borderCurve: 'continuous',
     borderWidth: 1,
     overflow: 'hidden',
     backgroundColor: '#06182C',
@@ -600,6 +602,7 @@ const styles = StyleSheet.create({
     width: 22,
     height: 22,
     borderRadius: 14,
+    borderCurve: 'continuous',
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',

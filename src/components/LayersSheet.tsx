@@ -12,6 +12,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { GlassGrabber } from '@/src/components/AppleGlass';
 import { BrandLogo } from '@/src/components/BrandLogo';
 import { VOLTAGE_FILTERS } from '@/src/constants/theme';
 import { getReadableOnColor } from '@/src/constants/theme';
@@ -130,7 +131,7 @@ export function LayersSheet({
             { backgroundColor: colors.surface, borderColor: colors.border },
           ]}
         >
-          <View style={[styles.handle, { backgroundColor: colors.border }]} />
+          <GlassGrabber />
           <View style={styles.header}>
             <BrandLogo size={36} />
             <View style={{ flex: 1 }}>
@@ -434,7 +435,7 @@ const styles = StyleSheet.create({
   handle: {
     width: 36,
     height: 4.5,
-    borderRadius: 2,
+    borderRadius: 3,
     alignSelf: 'center',
     marginTop: 10,
   },
@@ -461,6 +462,7 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
+    borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -470,6 +472,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderRadius: 16,
+    borderCurve: 'continuous',
     borderWidth: 1,
     gap: 8,
   },
@@ -551,6 +554,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 13,
     minHeight: 38,
     borderRadius: 14,
+    borderCurve: 'continuous',
     borderWidth: 1,
   },
   catChipText: {
@@ -582,6 +586,7 @@ const styles = StyleSheet.create({
     gap: 8,
     borderWidth: 1,
     borderRadius: 16,
+    borderCurve: 'continuous',
     paddingHorizontal: 12,
     height: 44,
     marginBottom: 12,
@@ -596,6 +601,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: 16,
+    borderCurve: 'continuous',
     borderWidth: 1,
     overflow: 'hidden',
     marginBottom: 9,
@@ -646,6 +652,7 @@ const styles = StyleSheet.create({
     width: 42,
     height: 42,
     borderRadius: 14,
+    borderCurve: 'continuous',
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',

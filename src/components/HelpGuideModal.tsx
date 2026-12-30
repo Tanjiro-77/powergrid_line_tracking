@@ -10,6 +10,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { GlassGrabber } from '@/src/components/AppleGlass';
 import { BrandLogo } from '@/src/components/BrandLogo';
 import { useTheme } from '@/src/context/ThemeContext';
 
@@ -53,7 +54,7 @@ const MAP_SIGNS: MapSignItem[] = [
     key: 'angle',
     name: 'Angle Point',
     shapeLabel: 'Diamond',
-    tint: '#7C3AED',
+    tint: '#AF52DE',
     meaning: 'Route deviation tower (AP / dead-end / angle tower) where the transmission line changes direction.',
     tip: 'Displays deviation angle & tension type inside the tower sheet.',
   },
@@ -68,14 +69,14 @@ const MAP_SIGNS: MapSignItem[] = [
     key: 'crossing',
     name: 'Crossing Warning',
     shapeLabel: 'Triangle',
-    tint: '#D97706',
+    tint: '#FF9500',
     meaning: 'Special clearance crossing point such as NH/Highway, Railway track, River, Canal, Forest, or another power line.',
   },
   {
     key: 'fault',
     name: 'Fault Pin',
     shapeLabel: 'Red Bolt',
-    tint: '#DC2626',
+    tint: '#FF3B30',
     meaning: 'Pinpointed TWFL / relay fault spot or active Tripping/Flashover patrol alert between two adjacent towers.',
     tip: 'Use the Fault tool on the map to locate a fault by km from End-A or End-B.',
   },
@@ -83,24 +84,24 @@ const MAP_SIGNS: MapSignItem[] = [
     key: 'place',
     name: 'Saved Place',
     shapeLabel: 'Amber Bookmark',
-    tint: '#F59E0B',
+    tint: '#FF9500',
     meaning: 'Your personal offline bookmark such as a jeep approach road, substation gate, material yard, or observation point.',
   },
   {
     key: 'corridor',
     name: 'Corridor Path',
     shapeLabel: 'Colored Line',
-    tint: '#0EA5E9',
+    tint: '#007AFF',
     meaning: 'Connected polyline joining consecutive towers from End-A to End-B. Line color indicates the voltage class (customizable per line).',
   },
 ];
 
 const VOLTAGE_SWATCHES = [
   { label: 'HVDC', color: '#A855F7' },
-  { label: '765kV', color: '#EF4444' },
-  { label: '400kV', color: '#0EA5E9' },
-  { label: '220kV', color: '#10B981' },
-  { label: '132kV', color: '#F59E0B' },
+  { label: '765kV', color: '#FF3B30' },
+  { label: '400kV', color: '#007AFF' },
+  { label: '220kV', color: '#34C759' },
+  { label: '132kV', color: '#FF9500' },
 ];
 
 const GUIDE_SECTIONS: Record<Exclude<GuideTab, 'signs'>, GuideItem[]> = {
@@ -119,20 +120,20 @@ const GUIDE_SECTIONS: Record<Exclude<GuideTab, 'signs'>, GuideItem[]> = {
     },
     {
       icon: 'add-circle',
-      tint: '#059669',
+      tint: '#34C759',
       name: 'Add Tower (Survey Mode)',
       purpose: 'Tap anywhere on the satellite map (or press "My GPS") to add a new tower, create a new line, or insert a tower between existing locations.',
       tip: 'Spans (m) and chainage (km) recalculate automatically.',
     },
     {
       icon: 'flash',
-      tint: '#DC2626',
+      tint: '#FF3B30',
       name: 'Fault (TWFL Locator)',
       purpose: 'Enter relay/TWFL fault distance in km from End-A or End-B to pinpoint the exact span between two towers and navigate directly to them.',
     },
     {
       icon: 'pin',
-      tint: '#059669',
+      tint: '#34C759',
       name: 'Nearest Tower',
       purpose: 'Uses your live GPS to find and open the closest tower across all visible lines with exact distance.',
     },
@@ -144,19 +145,19 @@ const GUIDE_SECTIONS: Record<Exclude<GuideTab, 'signs'>, GuideItem[]> = {
     },
     {
       icon: 'analytics-outline',
-      tint: '#0891B2',
+      tint: '#30B0C7',
       name: 'Measure Ruler',
       purpose: 'Tap the map or snap to towers to measure total distance, last span length, compass bearing (°), and polygon area (m² / ha / acres).',
     },
     {
       icon: 'add-circle-outline',
-      tint: '#475569',
+      tint: '#636366',
       name: 'Crosshair (Center Target)',
       purpose: 'Shows a fixed center target with live Decimal Degrees (DD) & DMS coordinates, copy button, and free Elevation / RL lookup.',
     },
     {
       icon: 'bookmark',
-      tint: '#F59E0B',
+      tint: '#FF9500',
       name: 'My Places (Bookmarks)',
       purpose: 'Save, edit, navigate to, and delete custom pins like jeep approach roads, substation gates, material yards, or fault spots.',
     },
@@ -168,7 +169,7 @@ const GUIDE_SECTIONS: Record<Exclude<GuideTab, 'signs'>, GuideItem[]> = {
     },
     {
       icon: 'cube-outline',
-      tint: '#7C3AED',
+      tint: '#AF52DE',
       name: '2D / 3D Tilt & North Reset',
       purpose: 'Tilt the map to 55° 3D view (in APK build) or tap Compass to snap map rotation back to 0° North.',
     },
@@ -194,25 +195,25 @@ const GUIDE_SECTIONS: Record<Exclude<GuideTab, 'signs'>, GuideItem[]> = {
     },
     {
       icon: 'list-outline',
-      tint: '#7C3AED',
+      tint: '#AF52DE',
       name: 'Towers (Per-Line Manager)',
       purpose: 'Open the full tower list for a line to add, insert between towers, edit, reorder (Up/Down), reverse End-A/End-B, natural sort, or bulk delete.',
     },
     {
       icon: 'create-outline',
-      tint: '#475569',
+      tint: '#636366',
       name: 'Edit Line',
       purpose: 'Customize line name, voltage class, circuit type (S/C, D/C, M/C, LILO), End-A/End-B names, and line color (including custom HEX).',
     },
     {
       icon: 'swap-horizontal-outline',
-      tint: '#D97706',
+      tint: '#FF9500',
       name: 'Replace File',
       purpose: 'Overwrite an existing line with an updated .kml / .kmz file while keeping its place in your list.',
     },
     {
       icon: 'checkbox-outline',
-      tint: '#DC2626',
+      tint: '#FF3B30',
       name: 'Manage / Bulk Select',
       purpose: 'Select multiple lines to Hide, Show, Export together, or Delete in one tap.',
     },
@@ -220,7 +221,7 @@ const GUIDE_SECTIONS: Record<Exclude<GuideTab, 'signs'>, GuideItem[]> = {
   patrol: [
     {
       icon: 'add-circle-outline',
-      tint: '#059669',
+      tint: '#34C759',
       name: '+ Add Patrol Log',
       purpose: 'Record a field inspection (OK, Tripping/Flashover, RoW/Tree, Foundation, Insulator, Crossing) directly without hunting on the map.',
     },
@@ -238,7 +239,7 @@ const GUIDE_SECTIONS: Record<Exclude<GuideTab, 'signs'>, GuideItem[]> = {
     },
     {
       icon: 'share-outline',
-      tint: '#059669',
+      tint: '#34C759',
       name: 'Export CSV / Share',
       purpose: 'Share a single tower report on WhatsApp or export patrol logs to Excel / Google Sheets.',
     },
@@ -246,7 +247,7 @@ const GUIDE_SECTIONS: Record<Exclude<GuideTab, 'signs'>, GuideItem[]> = {
   export: [
     {
       icon: 'archive-outline',
-      tint: '#059669',
+      tint: '#34C759',
       name: '.KMZ (Recommended)',
       purpose: 'Compressed Google Earth archive (doc.kml). Smallest size, styled icons & paths. Opens directly in Google Earth Mobile/Pro & My Maps.',
     },
@@ -258,25 +259,25 @@ const GUIDE_SECTIONS: Record<Exclude<GuideTab, 'signs'>, GuideItem[]> = {
     },
     {
       icon: 'code-slash-outline',
-      tint: '#7C3AED',
+      tint: '#AF52DE',
       name: '.GeoJSON (Web GIS)',
       purpose: 'RFC 7946 format for Google Earth Web, Google Maps Platform, geojson.io, QGIS & ArcGIS.',
     },
     {
       icon: 'compass-outline',
-      tint: '#D97706',
+      tint: '#FF9500',
       name: '.GPX (GPS Devices)',
       purpose: 'Waypoints + route tracks for Google Earth Pro, Garmin, OsmAnd & Locus Map.',
     },
     {
       icon: 'grid-outline',
-      tint: '#2563EB',
+      tint: '#007AFF',
       name: '.CSV (Google My Maps / Sheets)',
       purpose: 'Direct spreadsheet with Name, Latitude, Longitude & all specs. Import right into Google My Maps, Google Sheets or Excel.',
     },
     {
       icon: 'cloud-offline-outline',
-      tint: '#475569',
+      tint: '#636366',
       name: '.JSON (Full Backup)',
       purpose: 'Saves every line, tower, patrol log, saved place & earth Ω reading offline.',
     },
@@ -324,7 +325,7 @@ export function HelpGuideModal({
             <View
               style={[
                 styles.glyphDiamond,
-                { backgroundColor: '#7C3AED', borderColor: '#FFFFFF' },
+                { backgroundColor: '#AF52DE', borderColor: '#FFFFFF' },
               ]}
             />
           </View>
@@ -357,7 +358,7 @@ export function HelpGuideModal({
             <View
               style={[
                 styles.glyphBadge,
-                { backgroundColor: '#DC2626', borderColor: '#FFFFFF' },
+                { backgroundColor: '#FF3B30', borderColor: '#FFFFFF' },
               ]}
             >
               <Ionicons name="flash" size={14} color="#FFFFFF" />
@@ -370,7 +371,7 @@ export function HelpGuideModal({
             <View
               style={[
                 styles.glyphBadge,
-                { backgroundColor: '#F59E0B', borderColor: '#FFFFFF' },
+                { backgroundColor: '#FF9500', borderColor: '#FFFFFF' },
               ]}
             >
               <Ionicons name="bookmark" size={13} color="#FFFFFF" />
@@ -381,9 +382,9 @@ export function HelpGuideModal({
         return (
           <View style={styles.glyphCanvas}>
             <View style={styles.glyphLineWrap}>
-              <View style={[styles.glyphLineEnd, { backgroundColor: '#0EA5E9' }]} />
-              <View style={[styles.glyphLineBar, { backgroundColor: '#0EA5E9' }]} />
-              <View style={[styles.glyphLineEnd, { backgroundColor: '#0EA5E9' }]} />
+              <View style={[styles.glyphLineEnd, { backgroundColor: '#007AFF' }]} />
+              <View style={[styles.glyphLineBar, { backgroundColor: '#007AFF' }]} />
+              <View style={[styles.glyphLineEnd, { backgroundColor: '#007AFF' }]} />
             </View>
           </View>
         );
@@ -432,8 +433,8 @@ export function HelpGuideModal({
             { backgroundColor: colors.surface, borderColor: colors.border },
           ]}
         >
-          <View style={[styles.handle, { backgroundColor: colors.border }]} />
-          <View style={[styles.header, { borderBottomColor: colors.border }]}>
+          <GlassGrabber />
+          <View style={[styles.header, { borderBottomColor: colors.separator }]}>
             <BrandLogo size={38} />
             <View style={{ flex: 1 }}>
               <Text style={[styles.title, { color: colors.text }]}>Button Guide & Help</Text>
@@ -510,7 +511,7 @@ export function HelpGuideModal({
                               {
                                 color:
                                   sign.key === 'substation' && colors.isDark
-                                    ? '#E2E8F0'
+                                    ? '#E5E5EA'
                                     : sign.tint,
                               },
                             ]}
@@ -618,7 +619,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: -8 },
     elevation: 20,
   },
-  handle: { width: 42, height: 4, borderRadius: 2, alignSelf: 'center', marginTop: 10 },
+  handle: { width: 36, height: 4.5, borderRadius: 3, alignSelf: 'center', marginTop: 10 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -649,6 +650,7 @@ const styles = StyleSheet.create({
     gap: 8,
     borderWidth: 1,
     borderRadius: 14,
+    borderCurve: 'continuous',
     paddingHorizontal: 11,
     paddingVertical: 8,
   },
@@ -666,6 +668,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 14,
+    borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 1,
@@ -675,6 +678,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: 12,
     borderRadius: 18,
+    borderCurve: 'continuous',
     borderWidth: 1,
     padding: 12,
   },
@@ -682,6 +686,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 16,
+    borderCurve: 'continuous',
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -700,6 +705,7 @@ const styles = StyleSheet.create({
     width: 22,
     height: 22,
     borderRadius: 14,
+    borderCurve: 'continuous',
     borderWidth: 2.5,
     alignItems: 'center',
     justifyContent: 'center',
@@ -734,7 +740,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 21,
     borderLeftColor: 'transparent',
     borderRightColor: 'transparent',
-    borderBottomColor: '#D97706',
+    borderBottomColor: '#FF9500',
   },
   glyphTriangleBang: {
     position: 'absolute',
@@ -747,6 +753,7 @@ const styles = StyleSheet.create({
     width: 24,
     height: 24,
     borderRadius: 16,
+    borderCurve: 'continuous',
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
@@ -787,6 +794,7 @@ const styles = StyleSheet.create({
   doneBtn: {
     height: 46,
     borderRadius: 16,
+    borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',
   },

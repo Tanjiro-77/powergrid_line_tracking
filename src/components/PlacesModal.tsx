@@ -15,6 +15,7 @@ import * as Location from 'expo-location';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { GlassGrabber } from '@/src/components/AppleGlass';
 import { BrandLogo } from '@/src/components/BrandLogo';
 import { useTheme } from '@/src/context/ThemeContext';
 import {
@@ -47,11 +48,11 @@ const CAT_ICONS: Record<PlaceCategory, keyof typeof Ionicons.glyphMap> = {
 
 const CAT_TINTS: Record<PlaceCategory, string> = {
   'Approach Road': '#007AFF',
-  'Fault Spot': '#DC2626',
-  'Substation Gate': '#475569',
-  'Material Yard': '#7C3AED',
-  Crossing: '#D97706',
-  Custom: '#F59E0B',
+  'Fault Spot': '#FF3B30',
+  'Substation Gate': '#636366',
+  'Material Yard': '#AF52DE',
+  Crossing: '#FF9500',
+  Custom: '#FF9500',
 };
 
 interface PlacesModalProps {
@@ -263,8 +264,8 @@ export function PlacesModal({
             { backgroundColor: colors.surface, borderColor: colors.border },
           ]}
         >
-          <View style={[styles.handle, { backgroundColor: colors.border }]} />
-          <View style={[styles.header, { borderBottomColor: colors.border }]}>
+          <GlassGrabber />
+          <View style={[styles.header, { borderBottomColor: colors.separator }]}>
             <BrandLogo size={34} />
             <View style={{ flex: 1 }}>
               <Text style={[styles.title, { color: colors.text }]}>My Places</Text>
@@ -684,8 +685,8 @@ export function PlacesModal({
                         }
                         style={styles.pBtn}
                       >
-                        <Ionicons name="navigate" size={15} color="#059669" />
-                        <Text style={[styles.pBtnText, { color: '#059669' }]}>Go</Text>
+                        <Ionicons name="navigate" size={15} color="#34C759" />
+                        <Text style={[styles.pBtnText, { color: '#34C759' }]}>Go</Text>
                       </TouchableOpacity>
                       <TouchableOpacity onPress={() => startEdit(p)} style={styles.pBtn}>
                         <Ionicons name="create-outline" size={15} color={colors.text} />
@@ -727,7 +728,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: -8 },
     elevation: 20,
   },
-  handle: { width: 42, height: 4, borderRadius: 2, alignSelf: 'center', marginTop: 10 },
+  handle: { width: 36, height: 4.5, borderRadius: 3, alignSelf: 'center', marginTop: 10 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -740,7 +741,7 @@ const styles = StyleSheet.create({
   subtitle: { fontSize: 11.5, fontWeight: '600', marginTop: 1 },
   closeBtn: { padding: 6 },
   body: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 18 },
-  addCard: { borderRadius: 16, padding: 13, gap: 9 },
+  addCard: { borderRadius: 16, borderCurve: 'continuous', padding: 13, gap: 9 },
   addCardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -777,6 +778,7 @@ const styles = StyleSheet.create({
   input: {
     borderWidth: 1,
     borderRadius: 14,
+    borderCurve: 'continuous',
     paddingHorizontal: 12,
     height: 41,
     fontSize: 13.5,
@@ -836,7 +838,7 @@ const styles = StyleSheet.create({
   placeCard: { borderRadius: 18,
     borderCurve: 'continuous', overflow: 'hidden', marginTop: 8 },
   placeTop: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12 },
-  placeIcon: { width: 38, height: 38, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  placeIcon: { width: 38, height: 38, borderRadius: 14, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center' },
   placeTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   placeName: { fontSize: 14.5, fontWeight: '800', flexShrink: 1 },
   catBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999 },

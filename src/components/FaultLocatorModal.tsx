@@ -13,6 +13,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { GlassGrabber } from '@/src/components/AppleGlass';
 import { BrandLogo } from '@/src/components/BrandLogo';
 import { useTheme } from '@/src/context/ThemeContext';
 import { getTowersForLine } from '@/src/db/database';
@@ -108,7 +109,7 @@ export function FaultLocatorModal({
             { backgroundColor: colors.surface, borderColor: colors.border },
           ]}
         >
-          <View style={[styles.handle, { backgroundColor: colors.border }]} />
+          <GlassGrabber />
           <View style={styles.header}>
             <View style={[styles.iconBox, { backgroundColor: colors.dangerSoft }]}>
               <Ionicons name="flash" size={22} color={colors.danger} />
@@ -481,7 +482,7 @@ export function FaultLocatorModal({
                           )
                         }
                         activeOpacity={0.85}
-                        style={[styles.navMiniBtn, { backgroundColor: '#059669' }]}
+                        style={[styles.navMiniBtn, { backgroundColor: '#34C759' }]}
                       >
                         <Ionicons name="navigate" size={15} color="#FFFFFF" />
                         <Text style={styles.navMiniText} numberOfLines={1}>
@@ -540,7 +541,7 @@ const styles = StyleSheet.create({
   handle: {
     width: 36,
     height: 4.5,
-    borderRadius: 2,
+    borderRadius: 3,
     alignSelf: 'center',
     marginTop: 10,
   },
@@ -555,6 +556,7 @@ const styles = StyleSheet.create({
     width: 42,
     height: 42,
     borderRadius: 16,
+    borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -577,6 +579,7 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
+    borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -595,6 +598,7 @@ const styles = StyleSheet.create({
     width: 22,
     height: 22,
     borderRadius: 14,
+    borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -618,6 +622,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 13,
     minHeight: 40,
     borderRadius: 14,
+    borderCurve: 'continuous',
     borderWidth: 1.25,
     maxWidth: 270,
   },
@@ -646,6 +651,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 11,
     paddingVertical: 10,
     borderRadius: 16,
+    borderCurve: 'continuous',
     borderWidth: 1.25,
     alignItems: 'center',
     gap: 2,
@@ -667,6 +673,7 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 50,
     borderRadius: 16,
+    borderCurve: 'continuous',
     borderWidth: 1.25,
     paddingHorizontal: 14,
     fontSize: 18,
@@ -697,7 +704,7 @@ const styles = StyleSheet.create({
     marginTop: 18,
     borderRadius: 16,
     borderCurve: 'continuous',
-    borderWidth: 1.5,
+    borderWidth: 1,
     padding: 14,
   },
   resHeaderRow: {
@@ -784,6 +791,7 @@ const styles = StyleSheet.create({
     width: 30,
     height: 30,
     borderRadius: 15,
+    borderCurve: 'continuous',
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
@@ -828,6 +836,7 @@ const styles = StyleSheet.create({
     gap: 7,
     height: 46,
     borderRadius: 14,
+    borderCurve: 'continuous',
     marginTop: 12,
   },
   showMapBtnText: {
@@ -848,6 +857,7 @@ const styles = StyleSheet.create({
     height: 42,
     paddingHorizontal: 8,
     borderRadius: 10,
+    borderCurve: 'continuous',
   },
   navMiniText: {
     color: '#FFFFFF',

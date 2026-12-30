@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
+import { IosIconTile } from '@/src/components/AppleGlass';
 import { useTheme } from '@/src/context/ThemeContext';
 import {
   addEarthReading,
@@ -31,9 +32,9 @@ function getEarthStatus(ohm: number, isDark: boolean) {
     return {
       label: '≤1Ω Excellent',
       shortLabel: 'Excellent',
-      color: isDark ? '#34D399' : '#059669',
+      color: isDark ? '#34D399' : '#34C759',
       bg: isDark ? 'rgba(5, 150, 105, 0.22)' : '#D1FAE5',
-      border: isDark ? '#34D399' : '#059669',
+      border: isDark ? '#34D399' : '#34C759',
       icon: 'checkmark-circle' as const,
     };
   }
@@ -52,7 +53,7 @@ function getEarthStatus(ohm: number, isDark: boolean) {
     shortLabel: 'Check',
     color: isDark ? '#FBBF24' : '#B45309',
     bg: isDark ? 'rgba(217, 119, 6, 0.22)' : '#FEF3C7',
-    border: isDark ? '#FBBF24' : '#D97706',
+    border: isDark ? '#FBBF24' : '#FF9500',
     icon: 'warning' as const,
   };
 }
@@ -76,13 +77,16 @@ export function SagCalculatorCard() {
     <View
       style={[
         styles.card,
-        { backgroundColor: colors.surface, borderColor: colors.border },
+        {
+          backgroundColor: colors.surface,
+          borderColor: colors.isDark ? colors.glassRim : colors.glassOuter,
+          borderTopColor: colors.isDark ? colors.glassRimTop : colors.glassRim,
+          borderTopWidth: 1,
+        },
       ]}
     >
       <View style={styles.cardHeaderRow}>
-        <View style={[styles.cardIconWrap, { backgroundColor: colors.infoSoft }]}>
-          <Ionicons name="trending-down-outline" size={18} color={colors.primary} />
-        </View>
+        <IosIconTile icon="trending-down-outline" bg="#007AFF" size={34} iconSize={18} />
         <View style={{ flex: 1 }}>
           <Text style={[styles.cardTitle, { color: colors.text }]}>
             Sag & Ground Clearance Estimator
@@ -175,7 +179,7 @@ export function SagCalculatorCard() {
         style={[
           styles.resultBox,
           {
-            backgroundColor: colors.isDark ? '#0F1A2E' : '#F8FAFC',
+            backgroundColor: colors.isDark ? '#0F1A2E' : '#F2F2F7',
             borderColor: colors.border,
           },
         ]}
@@ -260,13 +264,16 @@ export function TwflZoneConverterCard() {
     <View
       style={[
         styles.card,
-        { backgroundColor: colors.surface, borderColor: colors.border },
+        {
+          backgroundColor: colors.surface,
+          borderColor: colors.isDark ? colors.glassRim : colors.glassOuter,
+          borderTopColor: colors.isDark ? colors.glassRimTop : colors.glassRim,
+          borderTopWidth: 1,
+        },
       ]}
     >
       <View style={styles.cardHeaderRow}>
-        <View style={[styles.cardIconWrap, { backgroundColor: colors.infoSoft }]}>
-          <Ionicons name="swap-horizontal-outline" size={18} color={colors.primary} />
-        </View>
+        <IosIconTile icon="swap-horizontal-outline" bg="#5856D6" size={34} iconSize={18} />
         <View style={{ flex: 1 }}>
           <Text style={[styles.cardTitle, { color: colors.text }]}>
             End-A / End-B Distance & Zone Reach
@@ -308,7 +315,7 @@ export function TwflZoneConverterCard() {
         style={[
           styles.resultBox,
           {
-            backgroundColor: colors.isDark ? '#0F1A2E' : '#F8FAFC',
+            backgroundColor: colors.isDark ? '#0F1A2E' : '#F2F2F7',
             borderColor: colors.border,
           },
         ]}
@@ -442,14 +449,17 @@ export function EarthResistanceCard({
     <View
       style={[
         styles.card,
-        { backgroundColor: colors.surface, borderColor: colors.border },
+        {
+          backgroundColor: colors.surface,
+          borderColor: colors.isDark ? colors.glassRim : colors.glassOuter,
+          borderTopColor: colors.isDark ? colors.glassRimTop : colors.glassRim,
+          borderTopWidth: 1,
+        },
       ]}
     >
       <View style={styles.rowBetween}>
         <View style={styles.cardHeaderRowInline}>
-          <View style={[styles.cardIconWrap, { backgroundColor: colors.successSoft }]}>
-            <Ionicons name="analytics-outline" size={18} color={colors.success} />
-          </View>
+          <IosIconTile icon="analytics-outline" bg="#34C759" size={34} iconSize={18} />
           <View style={{ flex: 1 }}>
             <Text style={[styles.cardTitle, { color: colors.text }]}>
               Tower Earth Resistance Log (Ω)
@@ -721,6 +731,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 10,
+    borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -743,6 +754,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 10,
+    borderCurve: 'continuous',
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -757,6 +769,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 18,
+    borderCurve: 'continuous',
     borderWidth: 1,
   },
   chipText: {
@@ -781,6 +794,7 @@ const styles = StyleSheet.create({
   input: {
     borderWidth: 1,
     borderRadius: 10,
+    borderCurve: 'continuous',
     paddingHorizontal: 11,
     height: 42,
     fontSize: 14,
@@ -791,6 +805,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: 16,
+    borderCurve: 'continuous',
     borderWidth: 1,
     paddingVertical: 14,
     paddingHorizontal: 10,
@@ -840,6 +855,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 7,
     borderRadius: 10,
+    borderCurve: 'continuous',
     borderWidth: 1,
     paddingHorizontal: 10,
     paddingVertical: 8,
@@ -855,6 +871,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     borderRadius: 16,
+    borderCurve: 'continuous',
     borderWidth: 1,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -872,6 +889,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 10,
+    borderCurve: 'continuous',
     borderWidth: 1,
   },
   statusBadgeText: {
@@ -885,6 +903,7 @@ const styles = StyleSheet.create({
     gap: 7,
     height: 44,
     borderRadius: 14,
+    borderCurve: 'continuous',
     marginBottom: 10,
   },
   primaryBtnText: {
@@ -895,6 +914,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: 14,
+    borderCurve: 'continuous',
     borderWidth: 1,
     paddingHorizontal: 11,
     paddingVertical: 10,

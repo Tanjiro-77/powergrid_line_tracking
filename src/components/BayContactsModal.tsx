@@ -14,6 +14,7 @@ import * as Linking from 'expo-linking';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { GlassGrabber, GlassSeparator, IosIconTile } from '@/src/components/AppleGlass';
 import { BrandLogo } from '@/src/components/BrandLogo';
 import { showGridToast } from '@/src/components/GridToast';
 import { useTheme } from '@/src/context/ThemeContext';
@@ -123,22 +124,28 @@ export function BayContactsModal({ visible, onClose, lines }: BayContactsModalPr
           edges={['bottom', 'left', 'right']}
           style={[
             styles.sheet,
-            { backgroundColor: colors.surface, borderColor: colors.border },
+            {
+              backgroundColor: colors.bg,
+              borderColor: colors.isDark ? colors.glassRim : colors.glassOuter,
+            },
           ]}
         >
-          <View style={[styles.handle, { backgroundColor: colors.border }]} />
-          <View style={[styles.header, { borderBottomColor: colors.border }]}>
+          <GlassGrabber />
+          <View style={[styles.header, { borderBottomColor: colors.separator }]}>
             <BrandLogo size={34} />
             <View style={{ flex: 1 }}>
               <Text style={[styles.title, { color: colors.text }]}>
-                Bay, Relay & Emergency Contacts
+                Bay & Emergency Contacts
               </Text>
               <Text style={[styles.subtitle, { color: colors.textMuted }]}>
-                Saved per line offline · 1-tap dial Control Room
+                Saved offline per line · 1-tap dial
               </Text>
             </View>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-              <Ionicons name="close" size={22} color={colors.text} />
+            <TouchableOpacity
+              onPress={onClose}
+              style={[styles.closePill, { backgroundColor: colors.surfaceAlt }]}
+            >
+              <Text style={[styles.closePillText, { color: colors.text }]}>Done</Text>
             </TouchableOpacity>
           </View>
 
@@ -175,7 +182,7 @@ export function BayContactsModal({ visible, onClose, lines }: BayContactsModalPr
                 <View style={styles.callRow}>
                   <TouchableOpacity
                     onPress={() => handleCall(draft.controlRoomPhone, 'Control Room')}
-                    style={[styles.callBtn, { backgroundColor: '#059669' }]}
+                    style={[styles.callBtn, { backgroundColor: '#34C759' }]}
                   >
                     <Ionicons name="call" size={16} color="#FFFFFF" />
                     <Text style={styles.callText}>Call Control Room</Text>
@@ -191,36 +198,46 @@ export function BayContactsModal({ visible, onClose, lines }: BayContactsModalPr
                   </TouchableOpacity>
                 </View>
 
-                {(
-                  [
-                    ['End-A Bay Number', 'bayEndA', 'e.g. Bay 701 (Main)'],
-                    ['End-B Bay Number', 'bayEndB', 'e.g. Bay 402 (Dia-2)'],
-                    ['Relay / Protection Make & Model', 'relayInfo', 'e.g. ABB REL670 / Siemens 7SA87'],
-                    ['Line Reactor Details', 'lineReactor', 'e.g. 240 MVAR switchable'],
-                    ['Control Room Phone', 'controlRoomPhone', 'e.g. 0121-XXXXXXX'],
-                    ['Supervisor / In-charge Phone', 'supervisorPhone', 'e.g. +91-XXXXXXXXXX'],
-                    ['Quick Note', 'notes', 'Gate code, key location, special precautions'],
-                  ] as const
-                ).map(([label, key, ph]) => (
-                  <View key={key}>
-                    <Text style={[styles.label, { color: colors.textMuted }]}>{label}</Text>
-                    <TextInput
-                      value={draft[key]}
-                      onChangeText={(txt) => setDraft((prev) => ({ ...prev, [key]: txt }))}
-                      placeholder={ph}
-                      placeholderTextColor={colors.textMuted}
-                      keyboardType={key.includes('Phone') ? 'phone-pad' : 'default'}
-                      style={[
-                        styles.input,
-                        {
-                          backgroundColor: colors.bg,
-                          borderColor: colors.border,
-                          color: colors.text,
-                        },
-                      ]}
-                    />
-                  </View>
-                ))}
+                <View
+                  style={[
+                    styles.groupCard,
+                    {
+                      backgroundColor: colors.surface,
+                      borderColor: colors.isDark ? colors.glassRim : colors.glassOuter,
+                      borderTopColor: colors.isDark ? colors.glassRimTop : colors.glassRim,
+                    },
+                  ]}
+                >
+                  {(
+                    [
+                      ['End-A Bay', 'bayEndA', 'Bay 701 (Main)', 'git-branch-outline', '#007AFF'],
+                      ['End-B Bay', 'bayEndB', 'Bay 402 (Dia-2)', 'git-branch-outline', '#5856D6'],
+                      ['Relay / Protection', 'relayInfo', 'ABB REL670 / Siemens 7SA87', 'shield-checkmark-outline', '#34C759'],
+                      ['Line Reactor', 'lineReactor', '240 MVAR switchable', 'flash-outline', '#FF9500'],
+                      ['Control Room Phone', 'controlRoomPhone', '0121-XXXXXXX', 'call-outline', '#34C759'],
+                      ['Supervisor Phone', 'supervisorPhone', '+91-XXXXXXXXXX', 'person-outline', '#007AFF'],
+                      ['Quick Note', 'notes', 'Gate code, key location, notes', 'document-text-outline', '#8E8E93'],
+                    ] as const
+                  ).map(([label, key, ph, icon, bg], idx, arr) => (
+                    <View key={key}>
+                      <View style={styles.fieldRow}>
+                        <IosIconTile icon={icon} bg={bg} size={28} iconSize={15} />
+                        <View style={{ flex: 1, minWidth: 0 }}>
+                          <Text style={[styles.label, { color: colors.textMuted }]}>{label}</Text>
+                          <TextInput
+                            value={draft[key]}
+                            onChangeText={(txt) => setDraft((prev) => ({ ...prev, [key]: txt }))}
+                            placeholder={ph}
+                            placeholderTextColor={colors.textMuted}
+                            keyboardType={key.includes('Phone') ? 'phone-pad' : 'default'}
+                            style={[styles.input, { color: colors.text }]}
+                          />
+                        </View>
+                      </View>
+                      {idx < arr.length - 1 && <GlassSeparator insetLeft={54} />}
+                    </View>
+                  ))}
+                </View>
 
                 <View style={styles.btnRow}>
                   <TouchableOpacity
@@ -232,7 +249,7 @@ export function BayContactsModal({ visible, onClose, lines }: BayContactsModalPr
                   </TouchableOpacity>
                   <TouchableOpacity
                     onPress={handleSave}
-                    style={[styles.saveBtn, { backgroundColor: '#059669' }]}
+                    style={[styles.saveBtn, { backgroundColor: '#34C759' }]}
                   >
                     <Ionicons name="save-outline" size={18} color="#FFFFFF" />
                     <Text style={styles.saveText}>Save Details</Text>
@@ -263,7 +280,6 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: -8 },
     elevation: 20,
   },
-  handle: { width: 42, height: 4, borderRadius: 2, alignSelf: 'center', marginTop: 10 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -272,30 +288,44 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  title: { fontSize: 16, fontWeight: '900' },
+  title: { fontSize: 17, fontWeight: '800', letterSpacing: -0.2 },
   subtitle: { fontSize: 11.5, marginTop: 1 },
-  closeBtn: { padding: 6 },
-  body: { padding: 16, gap: 8 },
+  closePill: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 16, borderCurve: 'continuous' },
+  closePillText: { fontSize: 13, fontWeight: '700' },
+  body: { padding: 16, gap: 10 },
   empty: { fontSize: 13, textAlign: 'center', padding: 20 },
-  chip: { paddingHorizontal: 11, paddingVertical: 8, borderRadius: 16, borderWidth: 1 },
-  callRow: { flexDirection: 'row', gap: 8, marginTop: 6, marginBottom: 4 },
+  chip: { paddingHorizontal: 11, paddingVertical: 8, borderRadius: 16, borderCurve: 'continuous', borderWidth: StyleSheet.hairlineWidth },
+  callRow: { flexDirection: 'row', gap: 8, marginTop: 2 },
   callBtn: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    height: 42,
+    height: 44,
     borderRadius: 14,
+    borderCurve: 'continuous',
   },
-  callText: { color: '#FFFFFF', fontSize: 12.5, fontWeight: '800' },
-  label: { fontSize: 10.5, fontWeight: '800', letterSpacing: 0.5, marginTop: 4, marginBottom: 3 },
+  callText: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
+  groupCard: {
+    borderRadius: 18,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderTopWidth: 1,
+    overflow: 'hidden',
+  },
+  fieldRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  label: { fontSize: 11, fontWeight: '600', letterSpacing: 0.2 },
   input: {
-    height: 40,
-    borderRadius: 10,
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    fontSize: 13.5,
+    height: 28,
+    paddingVertical: 2,
+    fontSize: 14.5,
     fontWeight: '600',
   },
   btnRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
@@ -307,6 +337,7 @@ const styles = StyleSheet.create({
     gap: 6,
     height: 46,
     borderRadius: 16,
+    borderCurve: 'continuous',
     borderWidth: 1,
   },
   secText: { fontSize: 14, fontWeight: '800' },

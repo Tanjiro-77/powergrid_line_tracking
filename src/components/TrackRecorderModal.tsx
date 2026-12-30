@@ -16,7 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import JSZip from 'jszip';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { BrandLogo } from '@/src/components/BrandLogo';
+import { GlassGrabber, GlassSeparator, IosIconTile } from '@/src/components/AppleGlass';
 import { showGridToast } from '@/src/components/GridToast';
 import { useTheme } from '@/src/context/ThemeContext';
 import { getSetting, setSetting } from '@/src/db/database';
@@ -224,22 +224,28 @@ export function TrackRecorderModal({ visible, onClose }: TrackRecorderModalProps
           edges={['bottom', 'left', 'right']}
           style={[
             styles.sheet,
-            { backgroundColor: colors.surface, borderColor: colors.border },
+            {
+              backgroundColor: colors.bg,
+              borderColor: colors.isDark ? colors.glassRim : colors.glassOuter,
+            },
           ]}
         >
-          <View style={[styles.handle, { backgroundColor: colors.border }]} />
-          <View style={[styles.header, { borderBottomColor: colors.border }]}>
-            <BrandLogo size={34} />
+          <GlassGrabber />
+          <View style={[styles.header, { borderBottomColor: colors.separator }]}>
+            <IosIconTile icon="radio-button-on" bg="#FF3B30" size={34} iconSize={19} />
             <View style={{ flex: 1 }}>
               <Text style={[styles.title, { color: colors.text }]}>
-                Approach Road Track Recorder
+                GPS Road Track Recorder
               </Text>
               <Text style={[styles.subtitle, { color: colors.textMuted }]}>
-                Record jeep/bike route to remote towers & export .KMZ / .GPX
+                Record approach routes & export .KMZ / .GPX
               </Text>
             </View>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-              <Ionicons name="close" size={22} color={colors.text} />
+            <TouchableOpacity
+              onPress={onClose}
+              style={[styles.closePill, { backgroundColor: colors.surfaceAlt }]}
+            >
+              <Text style={[styles.closePillText, { color: colors.text }]}>Done</Text>
             </TouchableOpacity>
           </View>
 
@@ -248,8 +254,17 @@ export function TrackRecorderModal({ visible, onClose }: TrackRecorderModalProps
               style={[
                 styles.recCard,
                 {
-                  backgroundColor: recording ? colors.dangerSoft : colors.bg,
-                  borderColor: recording ? colors.danger : colors.border,
+                  backgroundColor: recording ? colors.dangerSoft : colors.surface,
+                  borderColor: recording
+                    ? colors.danger
+                    : colors.isDark
+                      ? colors.glassRim
+                      : colors.glassOuter,
+                  borderTopColor: recording
+                    ? colors.danger
+                    : colors.isDark
+                      ? colors.glassRimTop
+                      : colors.glassRim,
                 },
               ]}
             >
@@ -261,7 +276,7 @@ export function TrackRecorderModal({ visible, onClose }: TrackRecorderModalProps
                 style={[
                   styles.input,
                   {
-                    backgroundColor: colors.surface,
+                    backgroundColor: colors.bg,
                     borderColor: colors.border,
                     color: colors.text,
                   },
@@ -298,7 +313,7 @@ export function TrackRecorderModal({ visible, onClose }: TrackRecorderModalProps
               ) : (
                 <TouchableOpacity
                   onPress={handleStart}
-                  style={[styles.recBtn, { backgroundColor: '#059669' }]}
+                  style={[styles.recBtn, { backgroundColor: '#34C759' }]}
                 >
                   <Ionicons name="radio-button-on" size={20} color="#FFFFFF" />
                   <Text style={styles.recBtnText}>Start Recording Route</Text>
@@ -311,49 +326,69 @@ export function TrackRecorderModal({ visible, onClose }: TrackRecorderModalProps
             </Text>
 
             {tracks.length === 0 ? (
-              <Text style={[styles.empty, { color: colors.textMuted }]}>
-                No saved approach tracks yet. Start recording before turning off the highway so
-                future patrol teams can reuse the exact route.
-              </Text>
+              <View
+                style={[
+                  styles.trackGroup,
+                  {
+                    backgroundColor: colors.surface,
+                    borderColor: colors.isDark ? colors.glassRim : colors.glassOuter,
+                  },
+                ]}
+              >
+                <Text style={[styles.empty, { color: colors.textMuted }]}>
+                  No saved approach tracks yet. Start recording before turning off the highway so
+                  future patrol teams can reuse the exact route.
+                </Text>
+              </View>
             ) : (
-              tracks.map((t) => (
-                <View
-                  key={t.id}
-                  style={[
-                    styles.trackCard,
-                    { backgroundColor: colors.bg, borderColor: colors.border },
-                  ]}
-                >
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.trackName, { color: colors.text }]}>{t.name}</Text>
-                    <Text style={[styles.trackMeta, { color: colors.textMuted }]}>
-                      {formatDistance(t.distanceM)} · {t.points.length} pts ·{' '}
-                      {new Date(t.createdAt).toLocaleDateString()}
-                    </Text>
+              <View
+                style={[
+                  styles.trackGroup,
+                  {
+                    backgroundColor: colors.surface,
+                    borderColor: colors.isDark ? colors.glassRim : colors.glassOuter,
+                    borderTopColor: colors.isDark ? colors.glassRimTop : colors.glassRim,
+                  },
+                ]}
+              >
+                {tracks.map((t, idx) => (
+                  <View key={t.id}>
+                    <View style={styles.trackRow}>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={[styles.trackName, { color: colors.text }]} numberOfLines={1}>
+                          {t.name}
+                        </Text>
+                        <Text style={[styles.trackMeta, { color: colors.textMuted }]}>
+                          {formatDistance(t.distanceM)} · {t.points.length} pts ·{' '}
+                          {new Date(t.createdAt).toLocaleDateString()}
+                        </Text>
+                      </View>
+                      <View style={styles.trackBtns}>
+                        <TouchableOpacity
+                          onPress={() => handleExportTrack(t, 'kmz')}
+                          style={[styles.miniPill, { backgroundColor: colors.successSoft }]}
+                        >
+                          <Text style={{ color: colors.success, fontSize: 11, fontWeight: '800' }}>
+                            .KMZ
+                          </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          onPress={() => handleExportTrack(t, 'gpx')}
+                          style={[styles.miniPill, { backgroundColor: colors.warningSoft }]}
+                        >
+                          <Text style={{ color: colors.warning, fontSize: 11, fontWeight: '800' }}>
+                            .GPX
+                          </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity onPress={() => handleDelete(t)} style={{ padding: 5 }}>
+                          <Ionicons name="trash-outline" size={17} color={colors.danger} />
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                    {idx < tracks.length - 1 && <GlassSeparator insetLeft={14} />}
                   </View>
-                  <View style={styles.trackBtns}>
-                    <TouchableOpacity
-                      onPress={() => handleExportTrack(t, 'kmz')}
-                      style={[styles.miniPill, { backgroundColor: colors.successSoft }]}
-                    >
-                      <Text style={{ color: colors.success, fontSize: 11, fontWeight: '800' }}>
-                        .KMZ
-                      </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      onPress={() => handleExportTrack(t, 'gpx')}
-                      style={[styles.miniPill, { backgroundColor: colors.warningSoft }]}
-                    >
-                      <Text style={{ color: colors.warning, fontSize: 11, fontWeight: '800' }}>
-                        .GPX
-                      </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity onPress={() => handleDelete(t)} style={{ padding: 5 }}>
-                      <Ionicons name="trash-outline" size={17} color={colors.danger} />
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              ))
+                ))}
+              </View>
             )}
           </ScrollView>
         </SafeAreaView>
@@ -378,7 +413,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: -8 },
     elevation: 20,
   },
-  handle: { width: 42, height: 4, borderRadius: 2, alignSelf: 'center', marginTop: 10 },
+  handle: { width: 36, height: 4.5, borderRadius: 3, alignSelf: 'center', marginTop: 10 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -387,44 +422,53 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  title: { fontSize: 16, fontWeight: '900' },
+  title: { fontSize: 17, fontWeight: '800', letterSpacing: -0.2 },
   subtitle: { fontSize: 11.5, marginTop: 1 },
-  closeBtn: { padding: 6 },
+  closePill: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 16, borderCurve: 'continuous' },
+  closePillText: { fontSize: 13, fontWeight: '700' },
   body: { padding: 16, gap: 10 },
-  recCard: { borderRadius: 18, borderWidth: 1.5, padding: 12, gap: 10 },
+  recCard: { borderRadius: 20, borderCurve: 'continuous', borderWidth: StyleSheet.hairlineWidth, borderTopWidth: 1, padding: 14, gap: 10 },
   input: {
     height: 42,
-    borderRadius: 10,
-    borderWidth: 1,
+    borderRadius: 12,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 12,
     fontSize: 14,
     fontWeight: '600',
   },
   statsRow: { flexDirection: 'row', gap: 8 },
   statBox: { flex: 1, alignItems: 'center' },
-  statVal: { fontSize: 18, fontWeight: '900', fontVariant: ['tabular-nums'] },
-  statLbl: { fontSize: 11, fontWeight: '700' },
+  statVal: { fontSize: 19, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  statLbl: { fontSize: 11, fontWeight: '600' },
   recBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 7,
     height: 46,
-    borderRadius: 16,
+    borderRadius: 14,
+    borderCurve: 'continuous',
   },
-  recBtnText: { color: '#FFFFFF', fontSize: 14.5, fontWeight: '900' },
-  secLabel: { fontSize: 11, fontWeight: '800', letterSpacing: 0.7, marginTop: 4 },
-  empty: { fontSize: 13, textAlign: 'center', padding: 16, lineHeight: 19 },
-  trackCard: {
+  recBtnText: { color: '#FFFFFF', fontSize: 14.5, fontWeight: '700' },
+  secLabel: { fontSize: 11, fontWeight: '700', letterSpacing: 0.65, marginTop: 4, marginLeft: 4 },
+  empty: { fontSize: 13, textAlign: 'center', padding: 18, lineHeight: 19 },
+  trackGroup: {
+    borderRadius: 18,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderTopWidth: 1,
+    overflow: 'hidden',
+  },
+  trackRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    padding: 12,
-    borderRadius: 16,
-    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
   },
-  trackName: { fontSize: 14, fontWeight: '800' },
+  trackName: { fontSize: 14.5, fontWeight: '600' },
   trackMeta: { fontSize: 11.5, marginTop: 2 },
   trackBtns: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  miniPill: { paddingHorizontal: 8, paddingVertical: 5, borderRadius: 8 },
+  miniPill: { paddingHorizontal: 8, paddingVertical: 5, borderRadius: 8, borderCurve: 'continuous' },
 });

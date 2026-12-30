@@ -16,6 +16,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { GlassGrabber } from '@/src/components/AppleGlass';
 import { BrandLogo } from '@/src/components/BrandLogo';
 import { showGridToast } from '@/src/components/GridToast';
 import { useTheme } from '@/src/context/ThemeContext';
@@ -66,7 +67,7 @@ const SHUTDOWN_TYPE_META: Record<
 > = {
   Emergency: {
     icon: 'flash',
-    color: '#DC2626',
+    color: '#FF3B30',
     bgLight: '#FEE2E2',
     bgDark: 'rgba(220, 38, 38, 0.22)',
   },
@@ -78,13 +79,13 @@ const SHUTDOWN_TYPE_META: Record<
   },
   'Tree Cutting': {
     icon: 'leaf',
-    color: '#D97706',
+    color: '#FF9500',
     bgLight: '#FEF3C7',
     bgDark: 'rgba(217, 119, 6, 0.22)',
   },
   'Insulator Work': {
     icon: 'construct',
-    color: '#7C3AED',
+    color: '#AF52DE',
     bgLight: '#EDE9FE',
     bgDark: 'rgba(124, 58, 237, 0.24)',
   },
@@ -395,7 +396,7 @@ export function ShiftPermitLogModal({
   const getStatusStyle = (status: PermitStatus) => {
     if (status === 'Active') {
       return {
-        color: isDark ? '#F87171' : '#DC2626',
+        color: isDark ? '#F87171' : '#FF3B30',
         bg: isDark ? 'rgba(220, 38, 38, 0.22)' : '#FEE2E2',
         border: isDark ? 'rgba(248, 113, 113, 0.4)' : '#FECACA',
         icon: 'alert-circle' as keyof typeof Ionicons.glyphMap,
@@ -410,7 +411,7 @@ export function ShiftPermitLogModal({
       };
     }
     return {
-      color: isDark ? '#34D399' : '#059669',
+      color: isDark ? '#34D399' : '#34C759',
       bg: isDark ? 'rgba(5, 150, 105, 0.22)' : '#D1FAE5',
       border: isDark ? 'rgba(52, 211, 153, 0.4)' : '#A7F3D0',
       icon: 'checkmark-circle' as keyof typeof Ionicons.glyphMap,
@@ -431,10 +432,10 @@ export function ShiftPermitLogModal({
             { backgroundColor: colors.surface, borderColor: colors.border },
           ]}
         >
-          <View style={[styles.handle, { backgroundColor: colors.border }]} />
+          <GlassGrabber />
 
           {/* Header */}
-          <View style={[styles.header, { borderBottomColor: colors.border }]}>
+          <View style={[styles.header, { borderBottomColor: colors.separator }]}>
             <BrandLogo size={34} />
             <View style={{ flex: 1 }}>
               <Text style={[styles.title, { color: colors.text }]}>
@@ -484,7 +485,7 @@ export function ShiftPermitLogModal({
                 <Text
                   style={[
                     styles.kpiValue,
-                    { color: isDark ? '#F87171' : '#DC2626' },
+                    { color: isDark ? '#F87171' : '#FF3B30' },
                   ]}
                 >
                   {stats.active}
@@ -521,7 +522,7 @@ export function ShiftPermitLogModal({
                 <Text
                   style={[
                     styles.kpiValue,
-                    { color: isDark ? '#34D399' : '#059669' },
+                    { color: isDark ? '#34D399' : '#34C759' },
                   ]}
                 >
                   {stats.closed}
@@ -807,7 +808,7 @@ export function ShiftPermitLogModal({
                       activeOpacity={0.85}
                       style={[
                         styles.saveBtn,
-                        { backgroundColor: '#059669', opacity: saving ? 0.7 : 1 },
+                        { backgroundColor: '#34C759', opacity: saving ? 0.7 : 1 },
                       ]}
                     >
                       {saving ? (
@@ -1072,7 +1073,7 @@ export function ShiftPermitLogModal({
                             activeOpacity={0.85}
                             style={[
                               styles.advanceBtn,
-                              { backgroundColor: '#D97706' },
+                              { backgroundColor: '#FF9500' },
                             ]}
                           >
                             <Ionicons
@@ -1090,7 +1091,7 @@ export function ShiftPermitLogModal({
                             activeOpacity={0.85}
                             style={[
                               styles.advanceBtn,
-                              { backgroundColor: '#059669' },
+                              { backgroundColor: '#34C759' },
                             ]}
                           >
                             <Ionicons
@@ -1149,7 +1150,7 @@ export function ShiftPermitLogModal({
                           <Ionicons
                             name="logo-whatsapp"
                             size={17}
-                            color={isDark ? '#34D399' : '#059669'}
+                            color={isDark ? '#34D399' : '#34C759'}
                           />
                         </TouchableOpacity>
 
@@ -1211,7 +1212,7 @@ const styles = StyleSheet.create({
   handle: {
     width: 36,
     height: 4.5,
-    borderRadius: 2,
+    borderRadius: 3,
     alignSelf: 'center',
     marginTop: 10,
     marginBottom: 4,
@@ -1237,6 +1238,7 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
+    borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1252,6 +1254,7 @@ const styles = StyleSheet.create({
   kpiCard: {
     flex: 1,
     borderRadius: 18,
+    borderCurve: 'continuous',
     borderWidth: 1,
     paddingVertical: 11,
     paddingHorizontal: 10,
@@ -1275,7 +1278,8 @@ const styles = StyleSheet.create({
   },
   formCard: {
     borderRadius: 16,
-    borderWidth: 1.5,
+    borderCurve: 'continuous',
+    borderWidth: 1,
     overflow: 'hidden',
   },
   formToggleHeader: {
@@ -1288,6 +1292,7 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 10,
+    borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1338,6 +1343,7 @@ const styles = StyleSheet.create({
   input: {
     borderWidth: 1,
     borderRadius: 14,
+    borderCurve: 'continuous',
     paddingHorizontal: 12,
     paddingVertical: 9,
     fontSize: 13.5,
@@ -1377,6 +1383,7 @@ const styles = StyleSheet.create({
     flex: 1,
     borderWidth: 1,
     borderRadius: 16,
+    borderCurve: 'continuous',
     paddingVertical: 13,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1422,6 +1429,7 @@ const styles = StyleSheet.create({
   },
   emptyBox: {
     borderRadius: 16,
+    borderCurve: 'continuous',
     borderWidth: 1,
     paddingVertical: 30,
     paddingHorizontal: 20,
@@ -1505,6 +1513,7 @@ const styles = StyleSheet.create({
   },
   detailsBox: {
     borderRadius: 14,
+    borderCurve: 'continuous',
     borderWidth: 1,
     paddingHorizontal: 10,
     paddingVertical: 8,
@@ -1545,6 +1554,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 12,
     borderRadius: 14,
+    borderCurve: 'continuous',
   },
   advanceBtnText: {
     color: '#FFFFFF',
@@ -1560,6 +1570,7 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     paddingHorizontal: 12,
     borderRadius: 14,
+    borderCurve: 'continuous',
     borderWidth: 1,
   },
   closedPillText: {
@@ -1570,6 +1581,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 14,
+    borderCurve: 'continuous',
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',

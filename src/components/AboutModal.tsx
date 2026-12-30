@@ -56,7 +56,7 @@ const PILLARS: PillarItem[] = [
     subtitle: 'EHV Field-Ready',
     icon: 'flash',
     colorDark: '#FBBF24',
-    colorLight: '#D97706',
+    colorLight: '#FF9500',
     detail:
       'Purpose-built for HVDC, 765kV, 400kV, 220kV, and 132kV transmission corridors—tower patrolling, fault distance lookup, angle points, crossings, earth resistance logs, and substation anchors.',
   },
@@ -66,7 +66,7 @@ const PILLARS: PillarItem[] = [
     subtitle: '100% On-Device',
     icon: 'cloud-offline',
     colorDark: '#38BDF8',
-    colorLight: '#0284C7',
+    colorLight: '#007AFF',
     detail:
       'Every corridor, tower coordinate, patrol history, saved place, and survey record lives locally in SQLite. Search instantly in remote agricultural belts with zero network signal or API keys.',
   },
@@ -76,7 +76,7 @@ const PILLARS: PillarItem[] = [
     subtitle: 'Google Earth Pro',
     icon: 'share-social',
     colorDark: '#34D399',
-    colorLight: '#059669',
+    colorLight: '#34C759',
     detail:
       'Export styled KMZ, KML 2.2, GeoJSON, GPX, Tower CSV spreadsheets, and full JSON backups with HTML spec tables, ExtendedData, circuit paths, boundaries, and patrol observations.',
   },
@@ -86,7 +86,7 @@ const PILLARS: PillarItem[] = [
     subtitle: 'Free & Private',
     icon: 'lock-closed',
     colorDark: '#A78BFA',
-    colorLight: '#7C3AED',
+    colorLight: '#AF52DE',
     detail:
       'No accounts, no cloud subscriptions, no pop-up ads, and no telemetry trackers. Your corridor KMLs and patrolling records never leave your phone unless you choose to export them.',
   },
@@ -110,7 +110,7 @@ const TECH_STACK: TechItem[] = [
     note: 'Smooth 60fps gestures, native-driver animations, and low-memory rendering tuned for everyday field phones.',
     icon: 'logo-react',
     colorDark: '#38BDF8',
-    colorLight: '#0284C7',
+    colorLight: '#007AFF',
   },
   {
     id: 'expo',
@@ -119,7 +119,7 @@ const TECH_STACK: TechItem[] = [
     note: 'Native GPS location, document picker for KML/KMZ import, clipboard, file sharing, and safe-area edge-to-edge layouts.',
     icon: 'layers',
     colorDark: '#A78BFA',
-    colorLight: '#7C3AED',
+    colorLight: '#AF52DE',
   },
   {
     id: 'maplibre',
@@ -128,7 +128,7 @@ const TECH_STACK: TechItem[] = [
     note: 'Hardware-accelerated GIS map engine rendering Satellite, Hybrid, and Terrain layers with crisp voltage-coded pins up to Zoom 21.',
     icon: 'map',
     colorDark: '#34D399',
-    colorLight: '#059669',
+    colorLight: '#34C759',
   },
   {
     id: 'sqlite',
@@ -137,7 +137,7 @@ const TECH_STACK: TechItem[] = [
     note: 'Persistent on-device relational database indexing lines, towers, patrol logs, saved places, earth readings, and preferences.',
     icon: 'server',
     colorDark: '#FBBF24',
-    colorLight: '#D97706',
+    colorLight: '#FF9500',
   },
   {
     id: 'dem',
@@ -146,7 +146,7 @@ const TECH_STACK: TechItem[] = [
     note: 'Keyless digital elevation model queries for tower RL estimates and span sag/clearance field verification when online.',
     icon: 'trending-up',
     colorDark: '#60A5FA',
-    colorLight: '#2563EB',
+    colorLight: '#007AFF',
   },
   {
     id: 'formats',
@@ -155,7 +155,7 @@ const TECH_STACK: TechItem[] = [
     note: 'Built-in XML & JSZip parser/writer supporting round-trip imports and exports with Google Earth, My Maps, QGIS, and Excel.',
     icon: 'document-text',
     colorDark: '#F87171',
-    colorLight: '#DC2626',
+    colorLight: '#FF3B30',
   },
 ];
 
@@ -533,7 +533,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
             </View>
             <View style={[styles.kpiDiv, { backgroundColor: cardBorder }]} />
             <View style={styles.kpiItem}>
-              <Text style={[styles.kpiVal, { color: isDark ? '#60A5FA' : '#2563EB' }]}>
+              <Text style={[styles.kpiVal, { color: isDark ? '#60A5FA' : '#007AFF' }]}>
                 100%
               </Text>
               <Text style={[styles.kpiLbl, { color: colors.textMuted }]}>OFFLINE</Text>
@@ -690,7 +690,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
                 styles.feedbackInput,
                 {
                   color: colors.text,
-                  backgroundColor: isDark ? colors.bg : '#F8FAFC',
+                  backgroundColor: isDark ? colors.bg : '#F2F2F7',
                   borderColor: cardBorder,
                 },
               ]}
@@ -799,6 +799,7 @@ const styles = StyleSheet.create({
   posterCard: {
     height: 380,
     borderRadius: 20,
+    borderCurve: 'continuous',
     overflow: 'hidden',
     borderWidth: 1,
     backgroundColor: '#06182C',
@@ -984,12 +985,14 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
     paddingHorizontal: 11,
     borderRadius: 18,
+    borderCurve: 'continuous',
     borderWidth: 1,
   },
   quickLinkIcon: {
     width: 34,
     height: 34,
     borderRadius: 10,
+    borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1010,6 +1013,7 @@ const styles = StyleSheet.create({
     marginTop: 14,
     paddingVertical: 14,
     borderRadius: 18,
+    borderCurve: 'continuous',
     borderWidth: 1,
   },
   kpiItem: {
@@ -1053,12 +1057,14 @@ const styles = StyleSheet.create({
     flex: 1,
     padding: 13,
     borderRadius: 18,
+    borderCurve: 'continuous',
     borderWidth: 1,
   },
   bentoIconWrap: {
     width: 34,
     height: 34,
     borderRadius: 10,
+    borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 8,
@@ -1075,6 +1081,7 @@ const styles = StyleSheet.create({
     marginTop: 10,
     padding: 14,
     borderRadius: 18,
+    borderCurve: 'continuous',
     borderWidth: 1,
   },
   spotlightTitle: {
@@ -1111,6 +1118,7 @@ const styles = StyleSheet.create({
   techCard: {
     padding: 13,
     borderRadius: 18,
+    borderCurve: 'continuous',
     borderWidth: 1,
   },
   techRole: {
@@ -1126,6 +1134,7 @@ const styles = StyleSheet.create({
   feedbackCard: {
     padding: 13,
     borderRadius: 18,
+    borderCurve: 'continuous',
     borderWidth: 1,
   },
   catScroll: {
@@ -1147,6 +1156,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     borderWidth: 1,
     borderRadius: 10,
+    borderCurve: 'continuous',
     paddingHorizontal: 12,
     paddingVertical: 10,
     minHeight: 78,
@@ -1196,6 +1206,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
+    borderCurve: 'continuous',
     backgroundColor: 'rgba(255, 255, 255, 0.16)',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1208,7 +1219,7 @@ const styles = StyleSheet.create({
   photoCaption: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#F1F5F9',
+    color: '#F2F2F7',
     marginTop: 14,
   },
   photoHint: {

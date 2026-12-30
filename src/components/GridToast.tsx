@@ -81,34 +81,34 @@ interface ToastVisual {
 function resolveToastVisual(tone: GridToastTone, isDark: boolean): ToastVisual {
   if (tone === 'success') {
     return {
-      accent: '#059669',
+      accent: '#34C759',
       haloBg: isDark ? 'rgba(16, 185, 129, 0.22)' : 'rgba(5, 150, 105, 0.14)',
       borderTint: isDark ? 'rgba(52, 211, 153, 0.4)' : 'rgba(5, 150, 105, 0.28)',
       icon: 'checkmark',
       iconColor: '#FFFFFF',
-      shadowColor: '#059669',
+      shadowColor: '#34C759',
     };
   }
 
   if (tone === 'warning') {
     return {
-      accent: '#D97706',
+      accent: '#FF9500',
       haloBg: isDark ? 'rgba(245, 158, 11, 0.22)' : 'rgba(217, 119, 6, 0.14)',
       borderTint: isDark ? 'rgba(251, 191, 36, 0.4)' : 'rgba(217, 119, 6, 0.3)',
       icon: 'warning',
       iconColor: '#FFFFFF',
-      shadowColor: '#D97706',
+      shadowColor: '#FF9500',
     };
   }
 
   if (tone === 'danger') {
     return {
-      accent: '#EF4444',
+      accent: '#FF3B30',
       haloBg: isDark ? 'rgba(239, 68, 68, 0.22)' : 'rgba(239, 68, 68, 0.14)',
       borderTint: isDark ? 'rgba(248, 113, 113, 0.42)' : 'rgba(239, 68, 68, 0.3)',
       icon: 'alert',
       iconColor: '#FFFFFF',
-      shadowColor: '#EF4444',
+      shadowColor: '#FF3B30',
     };
   }
 
@@ -282,10 +282,10 @@ export const GridToastHost: React.FC = () => {
 
   const isDark = colors.isDark;
   const visual = resolveToastVisual(displayed.tone, isDark);
-  const pillBg = isDark ? 'rgba(17, 28, 48, 0.96)' : 'rgba(255, 255, 255, 0.98)';
-  const textColor = isDark ? '#F8FAFC' : '#1C1C1E';
+  const pillBg = isDark ? 'rgba(28, 28, 30, 0.92)' : 'rgba(255, 255, 255, 0.98)';
+  const textColor = isDark ? '#F2F2F7' : '#1C1C1E';
   const closeBg = isDark ? 'rgba(148, 163, 184, 0.16)' : 'rgba(15, 23, 42, 0.06)';
-  const closeColor = isDark ? '#CBD5E1' : '#64748B';
+  const closeColor = isDark ? '#D1D1D6' : '#8E8E93';
   const topOffset = Math.max(insets.top, 10) + 10;
 
   return (

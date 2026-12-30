@@ -13,6 +13,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { GlassGrabber } from '@/src/components/AppleGlass';
 import { BrandLogo } from '@/src/components/BrandLogo';
 import { useTheme } from '@/src/context/ThemeContext';
 import {
@@ -201,7 +202,7 @@ export function TowerManagerModal({
             { backgroundColor: colors.surface, borderColor: colors.border },
           ]}
         >
-          <View style={[styles.handle, { backgroundColor: colors.border }]} />
+          <GlassGrabber />
           <View style={styles.header}>
             <View style={[styles.colorDot, { backgroundColor: line.color }]} />
             <BrandLogo size={30} />
@@ -391,9 +392,9 @@ export function TowerManagerModal({
                   item.category === 'substation'
                     ? {
                         label: 'S/S',
-                        fg: colors.isDark ? '#E2E8F0' : '#1C1C1E',
-                        bg: colors.isDark ? 'rgba(255, 255, 255, 0.14)' : '#E2E8F0',
-                        border: colors.isDark ? 'rgba(148,163,184,0.4)' : '#CBD5E1',
+                        fg: colors.isDark ? '#E5E5EA' : '#1C1C1E',
+                        bg: colors.isDark ? 'rgba(255, 255, 255, 0.14)' : '#E5E5EA',
+                        border: colors.isDark ? 'rgba(148,163,184,0.4)' : '#D1D1D6',
                       }
                     : item.category === 'crossing'
                       ? {
@@ -599,7 +600,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: -8 },
     elevation: 20,
   },
-  handle: { width: 42, height: 4, borderRadius: 2, alignSelf: 'center', marginTop: 10 },
+  handle: { width: 36, height: 4.5, borderRadius: 3, alignSelf: 'center', marginTop: 10 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -625,6 +626,7 @@ const styles = StyleSheet.create({
     gap: 4,
     height: 38,
     borderRadius: 19,
+    borderCurve: 'continuous',
   },
   toolBtnTextLight: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
   toolBtnText: { fontSize: 12, fontWeight: '800' },
@@ -642,12 +644,13 @@ const styles = StyleSheet.create({
     gap: 7,
     height: 39,
     borderRadius: 14,
+    borderCurve: 'continuous',
     borderWidth: 1,
     paddingHorizontal: 10,
   },
   searchInput: { flex: 1, fontSize: 13.5, fontWeight: '600', paddingVertical: 4 },
   catRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  catChip: { paddingHorizontal: 11, paddingVertical: 5, borderRadius: 18, borderWidth: 1 },
+  catChip: { paddingHorizontal: 11, paddingVertical: 5, borderRadius: 18, borderCurve: 'continuous', borderWidth: 1 },
   catText: { fontSize: 11.5, fontWeight: '800' },
   bulkBar: {
     flexDirection: 'row',
@@ -658,6 +661,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 16,
+    borderCurve: 'continuous',
     borderWidth: 1,
   },
   bulkText: { fontSize: 12.5, fontWeight: '800' },
@@ -668,6 +672,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 11,
     paddingVertical: 6,
     borderRadius: 10,
+    borderCurve: 'continuous',
   },
   bulkDelText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
   loadingWrap: { flex: 1, alignItems: 'center', justifyContent: 'center' },
@@ -702,6 +707,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 10,
+    borderCurve: 'continuous',
     borderWidth: 1,
   },
   catBadgeText: { fontSize: 10.5, fontWeight: '800' },
@@ -720,6 +726,7 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
+    borderCurve: 'continuous',
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',

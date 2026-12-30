@@ -12,7 +12,7 @@ import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { BrandLogo } from '@/src/components/BrandLogo';
+import { GlassGrabber, GlassSegmentedControl, IosIconTile } from '@/src/components/AppleGlass';
 import { showGridToast } from '@/src/components/GridToast';
 import { useTheme } from '@/src/context/ThemeContext';
 import { MapLayerType, TransmissionLine } from '@/src/types/grid';
@@ -119,22 +119,28 @@ export function OfflineTilesModal({ visible, onClose, lines }: OfflineTilesModal
           edges={['bottom', 'left', 'right']}
           style={[
             styles.sheet,
-            { backgroundColor: colors.surface, borderColor: colors.border },
+            {
+              backgroundColor: colors.bg,
+              borderColor: colors.isDark ? colors.glassRim : colors.glassOuter,
+            },
           ]}
         >
-          <View style={[styles.handle, { backgroundColor: colors.border }]} />
-          <View style={[styles.header, { borderBottomColor: colors.border }]}>
-            <BrandLogo size={34} />
+          <GlassGrabber />
+          <View style={[styles.header, { borderBottomColor: colors.separator }]}>
+            <IosIconTile icon="cloud-download" bg="#30B0C7" size={34} iconSize={19} />
             <View style={{ flex: 1 }}>
               <Text style={[styles.title, { color: colors.text }]}>
-                Offline Corridor Tile Cache
+                Offline Corridor Tiles
               </Text>
               <Text style={[styles.subtitle, { color: colors.textMuted }]}>
-                Pre-save free map tiles before heading to zero-signal areas
+                Pre-save free tiles for zero-signal areas
               </Text>
             </View>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-              <Ionicons name="close" size={22} color={colors.text} />
+            <TouchableOpacity
+              onPress={onClose}
+              style={[styles.closePill, { backgroundColor: colors.surfaceAlt }]}
+            >
+              <Text style={[styles.closePillText, { color: colors.text }]}>Done</Text>
             </TouchableOpacity>
           </View>
 
@@ -164,63 +170,37 @@ export function OfflineTilesModal({ visible, onClose, lines }: OfflineTilesModal
             </ScrollView>
 
             <Text style={[styles.label, { color: colors.textMuted }]}>2. MAP LAYER</Text>
-            <View style={styles.row}>
-              {(['SATELLITE', 'NORMAL', 'TERRAIN'] as MapLayerType[]).map((s) => (
-                <TouchableOpacity
-                  key={s}
-                  onPress={() => setMapStyle(s)}
-                  style={[
-                    styles.seg,
-                    {
-                      backgroundColor: mapStyle === s ? colors.primary : colors.bg,
-                      borderColor: mapStyle === s ? colors.primary : colors.border,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={{
-                      fontSize: 12,
-                      fontWeight: '800',
-                      color: mapStyle === s ? colors.primaryText : colors.text,
-                    }}
-                  >
-                    {s === 'SATELLITE' ? 'Satellite' : s === 'NORMAL' ? 'Street' : 'Terrain'}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
+            <GlassSegmentedControl
+              value={mapStyle}
+              onChange={setMapStyle}
+              options={[
+                { key: 'SATELLITE', label: 'Satellite', icon: 'planet-outline' },
+                { key: 'NORMAL', label: 'Street', icon: 'map-outline' },
+                { key: 'TERRAIN', label: 'Terrain', icon: 'trail-sign-outline' },
+              ]}
+              style={{ marginHorizontal: 0, marginBottom: 4 }}
+            />
 
             <Text style={[styles.label, { color: colors.textMuted }]}>3. DETAIL LEVEL (ZOOM)</Text>
-            <View style={styles.row}>
-              {[14, 15, 16].map((z) => (
-                <TouchableOpacity
-                  key={z}
-                  onPress={() => setMaxZoom(z)}
-                  style={[
-                    styles.seg,
-                    {
-                      backgroundColor: maxZoom === z ? colors.primary : colors.bg,
-                      borderColor: maxZoom === z ? colors.primary : colors.border,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={{
-                      fontSize: 12,
-                      fontWeight: '800',
-                      color: maxZoom === z ? colors.primaryText : colors.text,
-                    }}
-                  >
-                    Zoom {z}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
+            <GlassSegmentedControl
+              value={String(maxZoom)}
+              onChange={(z) => setMaxZoom(Number(z))}
+              options={[
+                { key: '14', label: 'Zoom 14' },
+                { key: '15', label: 'Zoom 15' },
+                { key: '16', label: 'Zoom 16' },
+              ]}
+              style={{ marginHorizontal: 0, marginBottom: 4 }}
+            />
 
             <View
               style={[
                 styles.summaryBox,
-                { backgroundColor: colors.bg, borderColor: colors.border },
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.isDark ? colors.glassRim : colors.glassOuter,
+                  borderTopColor: colors.isDark ? colors.glassRimTop : colors.glassRim,
+                },
               ]}
             >
               <Text style={[styles.summaryTitle, { color: colors.text }]}>
@@ -235,7 +215,7 @@ export function OfflineTilesModal({ visible, onClose, lines }: OfflineTilesModal
                     <View
                       style={[
                         styles.fill,
-                        { width: `${pct}%`, backgroundColor: '#059669' },
+                        { width: `${pct}%`, backgroundColor: '#34C759' },
                       ]}
                     />
                   </View>
@@ -259,7 +239,7 @@ export function OfflineTilesModal({ visible, onClose, lines }: OfflineTilesModal
             ) : (
               <TouchableOpacity
                 onPress={handleDownload}
-                style={[styles.cta, { backgroundColor: '#059669' }]}
+                style={[styles.cta, { backgroundColor: '#34C759' }]}
               >
                 <Ionicons name="cloud-download-outline" size={19} color="#FFFFFF" />
                 <Text style={styles.ctaText}>Cache Tiles for Offline Use</Text>
@@ -288,7 +268,6 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: -8 },
     elevation: 20,
   },
-  handle: { width: 42, height: 4, borderRadius: 2, alignSelf: 'center', marginTop: 10 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -297,22 +276,14 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  title: { fontSize: 16, fontWeight: '900' },
+  title: { fontSize: 17, fontWeight: '800', letterSpacing: -0.2 },
   subtitle: { fontSize: 11.5, marginTop: 1 },
-  closeBtn: { padding: 6 },
+  closePill: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 16, borderCurve: 'continuous' },
+  closePillText: { fontSize: 13, fontWeight: '700' },
   body: { padding: 16, gap: 10 },
-  label: { fontSize: 10.5, fontWeight: '800', letterSpacing: 0.7, marginTop: 4 },
-  chip: { paddingHorizontal: 11, paddingVertical: 8, borderRadius: 16, borderWidth: 1 },
-  row: { flexDirection: 'row', gap: 8 },
-  seg: {
-    flex: 1,
-    height: 40,
-    borderRadius: 10,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  summaryBox: { borderRadius: 16, borderWidth: 1, padding: 12, marginTop: 4 },
+  label: { fontSize: 11, fontWeight: '700', letterSpacing: 0.6, marginTop: 4, marginLeft: 4 },
+  chip: { paddingHorizontal: 11, paddingVertical: 8, borderRadius: 16, borderCurve: 'continuous', borderWidth: StyleSheet.hairlineWidth },
+  summaryBox: { borderRadius: 18, borderCurve: 'continuous', borderWidth: StyleSheet.hairlineWidth, borderTopWidth: 1, padding: 14, marginTop: 4 },
   summaryTitle: { fontSize: 14.5, fontWeight: '900' },
   summarySub: { fontSize: 11.5, marginTop: 2 },
   track: { height: 8, borderRadius: 4, overflow: 'hidden' },
@@ -324,6 +295,7 @@ const styles = StyleSheet.create({
     gap: 8,
     height: 48,
     borderRadius: 16,
+    borderCurve: 'continuous',
     marginTop: 4,
   },
   ctaText: { color: '#FFFFFF', fontSize: 14.5, fontWeight: '900' },

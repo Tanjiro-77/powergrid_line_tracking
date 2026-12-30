@@ -13,6 +13,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { GlassGrabber } from '@/src/components/AppleGlass';
 import { showGridToast } from '@/src/components/GridToast';
 import { PATROL_STATUS_LIST, PATROL_STATUS_META } from '@/src/constants/theme';
 import { useTheme } from '@/src/context/ThemeContext';
@@ -443,9 +444,9 @@ export const LineAnalyticsModal: React.FC<LineAnalyticsModalProps> = ({
   if (!visible || !line) return null;
 
   const isDark = colors.isDark;
-  const cardBg = isDark ? '#152238' : '#F8FAFC';
-  const cardBorder = isDark ? 'rgba(148, 163, 184, 0.16)' : '#E2E8F0';
-  const trackBg = isDark ? '#2C2C2E' : '#E2E8F0';
+  const cardBg = isDark ? '#152238' : '#F2F2F7';
+  const cardBorder = isDark ? 'rgba(148, 163, 184, 0.16)' : '#E5E5EA';
+  const trackBg = isDark ? '#2C2C2E' : '#E5E5EA';
   const sheetBg = colors.surface;
   const subtleText = colors.textMuted;
 
@@ -468,7 +469,7 @@ export const LineAnalyticsModal: React.FC<LineAnalyticsModalProps> = ({
           key: 'angle_point',
           label: 'Angle Points',
           count: stats.angleCount,
-          color: '#F59E0B',
+          color: '#FF9500',
           icon: 'navigate',
         },
         {
@@ -482,7 +483,7 @@ export const LineAnalyticsModal: React.FC<LineAnalyticsModalProps> = ({
           key: 'crossing',
           label: 'Crossings',
           count: stats.crossingCount,
-          color: '#10B981',
+          color: '#34C759',
           icon: 'swap-horizontal',
         },
       ]
@@ -532,14 +533,7 @@ export const LineAnalyticsModal: React.FC<LineAnalyticsModalProps> = ({
         >
           {/* Accent Bar & Drag Handle */}
           <View style={[styles.topAccent, { backgroundColor: line.color }]} />
-          <View style={styles.handleWrap}>
-            <View
-              style={[
-                styles.handle,
-                { backgroundColor: isDark ? 'rgba(255, 255, 255, 0.18)' : '#CBD5E1' },
-              ]}
-            />
-          </View>
+          <GlassGrabber />
 
           {/* Header */}
           <View style={[styles.header, { borderBottomColor: cardBorder }]}>
@@ -853,8 +847,8 @@ export const LineAnalyticsModal: React.FC<LineAnalyticsModalProps> = ({
                   <>
                     <View style={styles.healthSummaryRow}>
                       <View style={styles.healthStat}>
-                        <View style={[styles.healthDot, { backgroundColor: '#059669' }]} />
-                        <Text style={[styles.healthPct, { color: '#059669' }]}>
+                        <View style={[styles.healthDot, { backgroundColor: '#34C759' }]} />
+                        <Text style={[styles.healthPct, { color: '#34C759' }]}>
                           {stats.okPercent}% OK
                         </Text>
                         <Text style={[styles.healthCount, { color: subtleText }]}>
@@ -862,8 +856,8 @@ export const LineAnalyticsModal: React.FC<LineAnalyticsModalProps> = ({
                         </Text>
                       </View>
                       <View style={styles.healthStat}>
-                        <View style={[styles.healthDot, { backgroundColor: '#EF4444' }]} />
-                        <Text style={[styles.healthPct, { color: isDark ? '#F87171' : '#DC2626' }]}>
+                        <View style={[styles.healthDot, { backgroundColor: '#FF3B30' }]} />
+                        <Text style={[styles.healthPct, { color: isDark ? '#F87171' : '#FF3B30' }]}>
                           {stats.issuePercent}% Issues
                         </Text>
                         <Text style={[styles.healthCount, { color: subtleText }]}>
@@ -877,7 +871,7 @@ export const LineAnalyticsModal: React.FC<LineAnalyticsModalProps> = ({
                         <View
                           style={[
                             styles.stackedSeg,
-                            { flex: stats.okLogs, backgroundColor: '#059669' },
+                            { flex: stats.okLogs, backgroundColor: '#34C759' },
                           ]}
                         />
                       )}
@@ -885,7 +879,7 @@ export const LineAnalyticsModal: React.FC<LineAnalyticsModalProps> = ({
                         <View
                           style={[
                             styles.stackedSeg,
-                            { flex: stats.issueLogs, backgroundColor: '#EF4444' },
+                            { flex: stats.issueLogs, backgroundColor: '#FF3B30' },
                           ]}
                         />
                       )}
@@ -1161,8 +1155,8 @@ const styles = StyleSheet.create({
   },
   sheet: {
     maxHeight: '86%',
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
     borderCurve: 'continuous',
     borderWidth: 1,
     borderBottomWidth: 0,
@@ -1184,7 +1178,7 @@ const styles = StyleSheet.create({
   handle: {
     width: 36,
     height: 4.5,
-    borderRadius: 999,
+    borderRadius: 3,
   },
   header: {
     flexDirection: 'row',
@@ -1241,6 +1235,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
+    borderCurve: 'continuous',
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1367,6 +1362,7 @@ const styles = StyleSheet.create({
     width: 20,
     height: 20,
     borderRadius: 10,
+    borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1487,6 +1483,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 11,
     borderRadius: 16,
+    borderCurve: 'continuous',
     borderWidth: 1,
   },
   emptyBoxText: {
@@ -1521,6 +1518,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 11,
     paddingVertical: 9,
     borderRadius: 16,
+    borderCurve: 'continuous',
     borderWidth: 1,
   },
   flaggedLeft: {

@@ -11,6 +11,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { GlassGrabber } from '@/src/components/AppleGlass';
 import { BrandLogo } from '@/src/components/BrandLogo';
 import { useTheme } from '@/src/context/ThemeContext';
 
@@ -200,7 +201,7 @@ const VOLTAGE_CLASSES: VoltageClassItem[] = [
     key: 'ac765',
     voltage: '765kV',
     system: 'HVAC',
-    color: '#EF4444',
+    color: '#FF3B30',
     bundle: 'Quad Bersimis / Hexa Zebra (typical)',
     rowWidth: '~64 – 67 m (approx.)',
     safety: 'Very strong induced voltage on nearby parallel metal objects. Use insulated tools, confirm PTW, and earth both ends.',
@@ -209,7 +210,7 @@ const VOLTAGE_CLASSES: VoltageClassItem[] = [
     key: 'ac400',
     voltage: '400kV',
     system: 'HVAC',
-    color: '#0EA5E9',
+    color: '#007AFF',
     bundle: 'Twin Moose / Quad Moose (typical)',
     rowWidth: '~46 m (approx.)',
     safety: 'Double-check live adjacent circuit before climbing D/C towers. Maintain safe approach distances per SOP.',
@@ -218,7 +219,7 @@ const VOLTAGE_CLASSES: VoltageClassItem[] = [
     key: 'ac220',
     voltage: '220kV',
     system: 'HVAC',
-    color: '#10B981',
+    color: '#34C759',
     bundle: 'Zebra / Twin Zebra (typical)',
     rowWidth: '~35 m (approx.)',
     safety: 'Verify line isolation and discharge rods before jumper or insulator work. Watch road/power-line crossings.',
@@ -227,7 +228,7 @@ const VOLTAGE_CLASSES: VoltageClassItem[] = [
     key: 'ac132',
     voltage: '132kV',
     system: 'HVAC',
-    color: '#F59E0B',
+    color: '#FF9500',
     bundle: 'Panther / Zebra (typical)',
     rowWidth: '~27 m (approx.)',
     safety: 'Never assume a lower-voltage corridor is dead. Confirm local feeder/crossing clearances and proper earthing.',
@@ -252,7 +253,7 @@ const DEFECT_CATEGORIES: {
     summary: 'Safety or tripping risk. Report immediately for urgent action.',
     lightBg: '#FEE2E2',
     darkBg: 'rgba(220, 38, 38, 0.22)',
-    accentLight: '#DC2626',
+    accentLight: '#FF3B30',
     accentDark: '#F87171',
     icon: 'alert-circle',
   },
@@ -368,7 +369,7 @@ const SOIL_ITEMS: SoilItem[] = [
     code: 'Dry',
     name: 'Normal Dry',
     icon: 'sunny-outline',
-    accent: '#D97706',
+    accent: '#FF9500',
     meaning: 'Standard firm, well-drained soil where the groundwater table stays well below foundation level year-round.',
     monsoonCheck: 'Check soil around coping for fresh rainwater gullies, burrowing holes, or farming cuts near tower legs.',
   },
@@ -384,7 +385,7 @@ const SOIL_ITEMS: SoilItem[] = [
     code: 'PS',
     name: 'Partially Submerged',
     icon: 'water-outline',
-    accent: '#0EA5E9',
+    accent: '#007AFF',
     meaning: 'Lower portion of the tower foundation stays underwater seasonally, such as low-lying fields or floodplains.',
     monsoonCheck: 'Check water mark on chimney, verify coping sits above normal ponding, and inspect earthing riser corrosion.',
   },
@@ -392,7 +393,7 @@ const SOIL_ITEMS: SoilItem[] = [
     code: 'FS',
     name: 'Fully Submerged',
     icon: 'boat-outline',
-    accent: '#2563EB',
+    accent: '#007AFF',
     meaning: 'Foundation designed to remain completely submerged in rivers, lakes, reservoirs, or deep seasonal flood zones.',
     monsoonCheck: 'Verify bank revetment/boulder pitching, debris buildup against legs, and any scour around the concrete plinth.',
   },
@@ -400,7 +401,7 @@ const SOIL_ITEMS: SoilItem[] = [
     code: 'BC',
     name: 'Black Cotton',
     icon: 'grid-outline',
-    accent: '#7C3AED',
+    accent: '#AF52DE',
     meaning: 'Expansive clay soil that swells sharply when wet and shrinks/cracks deeply when dry, pushing on normal footings.',
     monsoonCheck: 'Look for wide ground cracks, tilted or lifted coping, gaps between chimney and soil, and uneven water pooling.',
   },
@@ -408,7 +409,7 @@ const SOIL_ITEMS: SoilItem[] = [
     code: 'Rocky',
     name: 'Rocky Strata',
     icon: 'cube-outline',
-    accent: '#64748B',
+    accent: '#8E8E93',
     meaning: 'Hard or soft rock ground requiring excavation, chiseling, or rock-anchored foundations instead of standard soil pits.',
     monsoonCheck: 'Inspect rock-concrete bond around legs, loose boulders upslope, and rainwater runoff channels eroding the pad.',
   },
@@ -416,7 +417,7 @@ const SOIL_ITEMS: SoilItem[] = [
     code: 'Pile',
     name: 'Pile Foundation',
     icon: 'arrow-down-circle-outline',
-    accent: '#059669',
+    accent: '#34C759',
     meaning: 'Deep cylindrical concrete shafts driven to reach strong soil/rock beneath weak, marshy, or river-bed layers.',
     monsoonCheck: 'Check pile-cap top for cracks, river-flow scouring under the cap, exposed reinforcement, and protective rip-rap.',
   },
@@ -657,7 +658,7 @@ export function PowergridFieldHubModal({
           styles.disclaimerCard,
           {
             backgroundColor: colors.warningSoft,
-            borderColor: colors.isDark ? 'rgba(251, 191, 36, 0.35)' : '#F59E0B',
+            borderColor: colors.isDark ? 'rgba(251, 191, 36, 0.35)' : '#FF9500',
           },
         ]}
       >
@@ -982,9 +983,9 @@ export function PowergridFieldHubModal({
             { backgroundColor: colors.surface, borderColor: colors.border },
           ]}
         >
-          <View style={[styles.handle, { backgroundColor: colors.border }]} />
+          <GlassGrabber />
 
-          <View style={[styles.header, { borderBottomColor: colors.border }]}>
+          <View style={[styles.header, { borderBottomColor: colors.separator }]}>
             <BrandLogo size={34} />
             <View style={{ flex: 1 }}>
               <Text style={[styles.title, { color: colors.text }]}>
@@ -1088,9 +1089,9 @@ const styles = StyleSheet.create({
   },
   handle: {
     alignSelf: 'center',
-    width: 42,
-    height: 4,
-    borderRadius: 2,
+    width: 36,
+    height: 4.5,
+    borderRadius: 3,
     marginTop: 10,
     marginBottom: 4,
   },
@@ -1124,6 +1125,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     borderWidth: 1,
     borderRadius: 18,
+    borderCurve: 'continuous',
     padding: 3,
     gap: 3,
   },
@@ -1135,6 +1137,7 @@ const styles = StyleSheet.create({
     gap: 5,
     paddingVertical: 8,
     borderRadius: 10,
+    borderCurve: 'continuous',
   },
   segmentText: {
     fontSize: 12,
@@ -1159,6 +1162,7 @@ const styles = StyleSheet.create({
     gap: 8,
     borderWidth: 1,
     borderRadius: 16,
+    borderCurve: 'continuous',
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
@@ -1199,6 +1203,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 10,
     borderRadius: 16,
+    borderCurve: 'continuous',
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1250,6 +1255,7 @@ const styles = StyleSheet.create({
     gap: 7,
     borderWidth: 1,
     borderRadius: 10,
+    borderCurve: 'continuous',
     paddingHorizontal: 10,
     paddingVertical: 8,
   },
@@ -1281,6 +1287,7 @@ const styles = StyleSheet.create({
     gap: 9,
     borderWidth: 1,
     borderRadius: 18,
+    borderCurve: 'continuous',
     padding: 12,
   },
   disclaimerText: {
@@ -1292,6 +1299,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderLeftWidth: 4,
     borderRadius: 16,
+    borderCurve: 'continuous',
     padding: 13,
     gap: 10,
   },
@@ -1331,6 +1339,7 @@ const styles = StyleSheet.create({
     flex: 1,
     borderWidth: 1,
     borderRadius: 14,
+    borderCurve: 'continuous',
     paddingHorizontal: 10,
     paddingVertical: 8,
     gap: 3,
@@ -1351,6 +1360,7 @@ const styles = StyleSheet.create({
     gap: 7,
     borderWidth: 1,
     borderRadius: 10,
+    borderCurve: 'continuous',
     paddingHorizontal: 10,
     paddingVertical: 8,
   },
@@ -1365,8 +1375,9 @@ const styles = StyleSheet.create({
   },
   catCard: {
     flex: 1,
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderRadius: 18,
+    borderCurve: 'continuous',
     padding: 10,
     gap: 3,
   },
@@ -1394,6 +1405,7 @@ const styles = StyleSheet.create({
     gap: 7,
     borderWidth: 1,
     borderRadius: 10,
+    borderCurve: 'continuous',
     paddingHorizontal: 10,
     paddingVertical: 7,
   },
@@ -1408,6 +1420,7 @@ const styles = StyleSheet.create({
   defectCard: {
     borderWidth: 1.2,
     borderRadius: 16,
+    borderCurve: 'continuous',
     padding: 12,
     gap: 10,
   },
@@ -1420,6 +1433,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 16,
+    borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1446,6 +1460,7 @@ const styles = StyleSheet.create({
   defectDetail: {
     borderWidth: 1,
     borderRadius: 16,
+    borderCurve: 'continuous',
     padding: 10,
     gap: 8,
   },
@@ -1479,6 +1494,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 16,
+    borderCurve: 'continuous',
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1505,6 +1521,7 @@ const styles = StyleSheet.create({
     gap: 7,
     borderWidth: 1,
     borderRadius: 10,
+    borderCurve: 'continuous',
     paddingHorizontal: 10,
     paddingVertical: 8,
   },

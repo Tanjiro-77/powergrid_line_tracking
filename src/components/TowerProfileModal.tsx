@@ -14,6 +14,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { GlassGrabber } from '@/src/components/AppleGlass';
 import { BrandLogo } from '@/src/components/BrandLogo';
 import { useTheme } from '@/src/context/ThemeContext';
 import { getTowersForLine } from '@/src/db/database';
@@ -91,21 +92,21 @@ const CATEGORY_META: Record<
     shortTag: 'AP',
     icon: 'navigate',
     colorDark: '#FBBF24',
-    colorLight: '#D97706',
+    colorLight: '#FF9500',
   },
   substation: {
     label: 'Substation',
     shortTag: 'S/S',
     icon: 'flash',
     colorDark: '#A78BFA',
-    colorLight: '#7C3AED',
+    colorLight: '#AF52DE',
   },
   crossing: {
     label: 'Crossing',
     shortTag: 'CR',
     icon: 'swap-horizontal',
     colorDark: '#34D399',
-    colorLight: '#059669',
+    colorLight: '#34C759',
   },
 };
 
@@ -373,15 +374,15 @@ export const TowerProfileModal: React.FC<TowerProfileModalProps> = ({
   const selectedDatum =
     summary.items[selectedIndex] ?? summary.items[0] ?? null;
 
-  const cardBg = isDark ? '#152238' : '#F8FAFC';
-  const cardBorder = isDark ? 'rgba(148, 163, 184, 0.16)' : '#E2E8F0';
+  const cardBg = isDark ? '#152238' : '#F2F2F7';
+  const cardBorder = isDark ? 'rgba(148, 163, 184, 0.16)' : '#E5E5EA';
   const gridLineColor = isDark ? 'rgba(148, 163, 184, 0.16)' : 'rgba(100, 116, 139, 0.18)';
-  const groundColor = isDark ? '#475569' : '#94A3B8';
-  const wireNormalColor = isDark ? 'rgba(148, 163, 184, 0.65)' : '#64748B';
-  const maxSpanColor = isDark ? '#F87171' : '#DC2626';
-  const maxSpanAccent = isDark ? '#FBBF24' : '#D97706';
+  const groundColor = isDark ? '#636366' : '#AEAEB2';
+  const wireNormalColor = isDark ? 'rgba(148, 163, 184, 0.65)' : '#8E8E93';
+  const maxSpanColor = isDark ? '#F87171' : '#FF3B30';
+  const maxSpanAccent = isDark ? '#FBBF24' : '#FF9500';
   const maxSpanBg = isDark ? 'rgba(220, 38, 38, 0.24)' : '#FEE2E2';
-  const maxSpanBorder = isDark ? 'rgba(248, 113, 113, 0.65)' : '#EF4444';
+  const maxSpanBorder = isDark ? 'rgba(248, 113, 113, 0.65)' : '#FF3B30';
 
   const scrollToProfileIndex = useCallback(
     (idx: number) => {
@@ -508,7 +509,7 @@ export const TowerProfileModal: React.FC<TowerProfileModalProps> = ({
                     }
                   : {
                       backgroundColor: isDark ? '#2C2C2E' : '#FFFFFF',
-                      borderColor: isDark ? 'rgba(255, 255, 255, 0.18)' : '#CBD5E1',
+                      borderColor: isDark ? 'rgba(255, 255, 255, 0.18)' : '#D1D1D6',
                       borderWidth: 1,
                     },
               ]}
@@ -738,14 +739,7 @@ export const TowerProfileModal: React.FC<TowerProfileModalProps> = ({
           ]}
         >
           {/* Sheet handle */}
-          <View style={styles.handleWrap}>
-            <View
-              style={[
-                styles.handle,
-                { backgroundColor: isDark ? 'rgba(255, 255, 255, 0.18)' : '#CBD5E1' },
-              ]}
-            />
-          </View>
+          <GlassGrabber />
 
           {/* Header */}
           <View style={[styles.header, { borderBottomColor: cardBorder }]}>
@@ -766,7 +760,7 @@ export const TowerProfileModal: React.FC<TowerProfileModalProps> = ({
               style={[
                 styles.closeBtn,
                 {
-                  backgroundColor: isDark ? 'rgba(148,163,184,0.12)' : '#F1F5F9',
+                  backgroundColor: isDark ? 'rgba(148,163,184,0.12)' : '#F2F2F7',
                   borderColor: cardBorder,
                 },
               ]}
@@ -1415,7 +1409,7 @@ const styles = StyleSheet.create({
   handle: {
     width: 36,
     height: 4.5,
-    borderRadius: 99,
+    borderRadius: 3,
   },
   header: {
     flexDirection: 'row',
@@ -1442,6 +1436,7 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 10,
+    borderCurve: 'continuous',
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1471,6 +1466,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 9,
     borderRadius: 10,
+    borderCurve: 'continuous',
   },
   retryBtnText: {
     fontSize: 13,
@@ -1487,6 +1483,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 9,
     borderRadius: 16,
+    borderCurve: 'continuous',
     borderWidth: 1,
   },
   tipText: {
@@ -1503,6 +1500,7 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     borderRadius: 18,
+    borderCurve: 'continuous',
     borderWidth: 1,
     paddingHorizontal: 10,
     paddingVertical: 10,
@@ -1771,6 +1769,7 @@ const styles = StyleSheet.create({
   },
   detailCard: {
     borderRadius: 16,
+    borderCurve: 'continuous',
     borderWidth: 1,
     padding: 14,
     gap: 10,
@@ -1825,6 +1824,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 9,
     borderRadius: 14,
+    borderCurve: 'continuous',
   },
   locateBtnText: {
     fontSize: 12.5,
@@ -1837,6 +1837,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 7,
     borderRadius: 10,
+    borderCurve: 'continuous',
     borderWidth: 1,
   },
   riskBannerText: {
@@ -1855,6 +1856,7 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     minWidth: 94,
     borderRadius: 10,
+    borderCurve: 'continuous',
     borderWidth: 1,
     paddingHorizontal: 9,
     paddingVertical: 7,
@@ -1875,6 +1877,7 @@ const styles = StyleSheet.create({
   },
   crossingsBox: {
     borderRadius: 10,
+    borderCurve: 'continuous',
     borderWidth: 1,
     paddingHorizontal: 10,
     paddingVertical: 8,
@@ -1903,6 +1906,7 @@ const styles = StyleSheet.create({
     gap: 4,
     paddingVertical: 9,
     borderRadius: 10,
+    borderCurve: 'continuous',
     borderWidth: 1,
   },
   stepperText: {

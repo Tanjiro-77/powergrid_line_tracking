@@ -20,6 +20,8 @@ import {
   GlassIconButton,
   GlassScreenEnter,
   GlassSegmentedControl,
+  GlassSeparator,
+  IosIconTile,
 } from '@/src/components/AppleGlass';
 import { BrandLogo } from '@/src/components/BrandLogo';
 import { ExportModal } from '@/src/components/ExportModal';
@@ -615,7 +617,7 @@ export default function ToolsScreen() {
 
             <TouchableOpacity
               onPress={() => handleGenerateTripDispatch(true)}
-              style={[styles.ctaBtn, { backgroundColor: '#DC2626', marginTop: 12 }]}
+              style={[styles.ctaBtn, { backgroundColor: '#FF3B30', marginTop: 12 }]}
             >
               <Ionicons name="logo-whatsapp" size={19} color="#FFFFFF" />
               <Text style={styles.ctaText}>Send WhatsApp & Save Log</Text>
@@ -625,103 +627,75 @@ export default function ToolsScreen() {
 
         {tab === 'ptw' && (
           <>
-            {/* POWERGRID Power Pack shortcuts */}
-            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
-              <TouchableOpacity
-                onPress={() => setPermitLogVisible(true)}
-                style={[
-                  styles.card,
-                  {
-                    flex: 1,
-                    marginBottom: 0,
-                    backgroundColor: colors.surface,
-                    borderColor: '#059669',
-                    padding: 12,
-                  },
-                ]}
-              >
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-                  <Ionicons name="document-text-outline" size={18} color="#059669" />
-                  <Text style={{ fontSize: 13, fontWeight: '900', color: colors.text }}>
-                    Permit Log
-                  </Text>
+            {/* Apple Inset Grouped POWERGRID Shortcuts */}
+            <View
+              style={[
+                styles.card,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.isDark ? colors.glassRim : colors.glassOuter,
+                  borderTopColor: colors.isDark ? colors.glassRimTop : colors.glassRim,
+                  padding: 0,
+                  overflow: 'hidden',
+                },
+              ]}
+            >
+              {[
+                {
+                  title: 'Permit Log (PTW)',
+                  sub: 'Track Active & Closed shutdown permits',
+                  icon: 'document-text' as const,
+                  bg: '#34C759',
+                  onPress: () => setPermitLogVisible(true),
+                },
+                {
+                  title: 'Field Codes Hub',
+                  sub: 'Tower, CAT-I/II/III, RoW & Soil guide',
+                  icon: 'book' as const,
+                  bg: '#FF9500',
+                  onPress: () => setFieldHubVisible(true),
+                },
+                {
+                  title: 'Bay & Call Directory',
+                  sub: 'Bay No., Relay & Control Room dial',
+                  icon: 'call' as const,
+                  bg: '#007AFF',
+                  onPress: () => setBayContactsVisible(true),
+                },
+                {
+                  title: 'GPS Road Track',
+                  sub: 'Record approach road & export KMZ/GPX',
+                  icon: 'radio-button-on' as const,
+                  bg: '#FF3B30',
+                  onPress: () => setTrackVisible(true),
+                },
+              ].map((row, idx, arr) => (
+                <View key={row.title}>
+                  <TouchableOpacity
+                    activeOpacity={0.72}
+                    onPress={row.onPress}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 12,
+                      paddingHorizontal: 14,
+                      paddingVertical: 12,
+                    }}
+                  >
+                    <IosIconTile icon={row.icon} bg={row.bg} size={30} iconSize={16} />
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={{ fontSize: 15, fontWeight: '600', color: colors.text }} numberOfLines={1}>
+                        {row.title}
+                      </Text>
+                      <Text style={{ fontSize: 12, color: colors.textMuted, marginTop: 1 }} numberOfLines={1}>
+                        {row.sub}
+                      </Text>
+                    </View>
+                    <Ionicons name="chevron-forward" size={17} color={colors.textMuted} style={{ opacity: 0.7 }} />
+                  </TouchableOpacity>
+                  {idx < arr.length - 1 && <GlassSeparator insetLeft={56} />}
                 </View>
-                <Text style={{ fontSize: 11, color: colors.textMuted }}>
-                  Track Active / Closed PTW shutdowns
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={() => setFieldHubVisible(true)}
-                style={[
-                  styles.card,
-                  {
-                    flex: 1,
-                    marginBottom: 0,
-                    backgroundColor: colors.surface,
-                    borderColor: '#D97706',
-                    padding: 12,
-                  },
-                ]}
-              >
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-                  <Ionicons name="book-outline" size={18} color="#D97706" />
-                  <Text style={{ fontSize: 13, fontWeight: '900', color: colors.text }}>
-                    Field Codes
-                  </Text>
-                </View>
-                <Text style={{ fontSize: 11, color: colors.textMuted }}>
-                  Tower, CAT-I/II/III, RoW & Soil guide
-                </Text>
-              </TouchableOpacity>
-            </View>
-
-            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
-              <TouchableOpacity
-                onPress={() => setBayContactsVisible(true)}
-                style={[
-                  styles.card,
-                  {
-                    flex: 1,
-                    marginBottom: 0,
-                    backgroundColor: colors.surface,
-                    borderColor: colors.primary,
-                    padding: 12,
-                  },
-                ]}
-              >
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-                  <Ionicons name="call-outline" size={18} color={colors.primary} />
-                  <Text style={{ fontSize: 13, fontWeight: '900', color: colors.text }}>
-                    Bay & Call
-                  </Text>
-                </View>
-                <Text style={{ fontSize: 11, color: colors.textMuted }}>
-                  Bay No., Relay & Control Room
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={() => setTrackVisible(true)}
-                style={[
-                  styles.card,
-                  {
-                    flex: 1,
-                    marginBottom: 0,
-                    backgroundColor: colors.surface,
-                    borderColor: '#DC2626',
-                    padding: 12,
-                  },
-                ]}
-              >
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-                  <Ionicons name="radio-button-on" size={17} color="#DC2626" />
-                  <Text style={{ fontSize: 13, fontWeight: '900', color: colors.text }}>
-                    Road Track
-                  </Text>
-                </View>
-                <Text style={{ fontSize: 11, color: colors.textMuted }}>
-                  Record jeep route & export
-                </Text>
-              </TouchableOpacity>
+              ))}
             </View>
 
             <View
@@ -757,7 +731,7 @@ export default function ToolsScreen() {
                   styles.ptwProgressCard,
                   {
                     backgroundColor: ptwAllChecked ? colors.successSoft : colors.bg,
-                    borderColor: ptwAllChecked ? '#059669' : colors.border,
+                    borderColor: ptwAllChecked ? '#34C759' : colors.border,
                   },
                 ]}
               >
@@ -781,7 +755,7 @@ export default function ToolsScreen() {
                 <View
                   style={[
                     styles.progressTrack,
-                    { backgroundColor: colors.isDark ? '#1E293B' : '#E2E8F0' },
+                    { backgroundColor: colors.isDark ? '#2C2C2E' : 'rgba(118,118,128,0.16)' },
                   ]}
                 >
                   <View
@@ -789,7 +763,7 @@ export default function ToolsScreen() {
                       styles.progressFill,
                       {
                         width: `${ptwProgressPct}%`,
-                        backgroundColor: '#059669',
+                        backgroundColor: '#34C759',
                       },
                     ]}
                   />
@@ -823,7 +797,7 @@ export default function ToolsScreen() {
                       styles.checkRow,
                       {
                         backgroundColor: checked ? colors.successSoft : colors.bg,
-                        borderColor: checked ? '#059669' : colors.border,
+                        borderColor: checked ? '#34C759' : colors.border,
                       },
                     ]}
                   >
@@ -831,8 +805,8 @@ export default function ToolsScreen() {
                       style={[
                         styles.checkBoxIcon,
                         {
-                          backgroundColor: checked ? '#059669' : 'transparent',
-                          borderColor: checked ? '#059669' : colors.textMuted,
+                          backgroundColor: checked ? '#34C759' : 'transparent',
+                          borderColor: checked ? '#34C759' : colors.textMuted,
                         },
                       ]}
                     >
@@ -864,7 +838,7 @@ export default function ToolsScreen() {
                 style={[
                   styles.ctaBtn,
                   {
-                    backgroundColor: ptwAllChecked ? '#059669' : colors.primary,
+                    backgroundColor: ptwAllChecked ? '#34C759' : colors.primary,
                     marginTop: 12,
                   },
                 ]}
@@ -916,6 +890,7 @@ export default function ToolsScreen() {
         {tab === 'calc' && (
           <>
             <TouchableOpacity
+              activeOpacity={0.76}
               onPress={() => {
                 if (lines.length === 0) {
                   Alert.alert('No Lines Loaded', 'Import a line or load samples first to view the span & height profile.');
@@ -927,34 +902,24 @@ export default function ToolsScreen() {
                 styles.card,
                 {
                   backgroundColor: colors.surface,
-                  borderColor: colors.primary,
+                  borderColor: colors.isDark ? colors.glassRim : colors.glassOuter,
+                  borderTopColor: colors.isDark ? colors.glassRimTop : colors.glassRim,
                   flexDirection: 'row',
                   alignItems: 'center',
-                  gap: 11,
+                  gap: 12,
                 },
               ]}
             >
-              <View
-                style={{
-                  width: 42,
-                  height: 42,
-                  borderRadius: 16,
-                  backgroundColor: colors.infoSoft,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <Ionicons name="bar-chart-outline" size={21} color={colors.primary} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.cardTitle, { color: colors.text }]}>
-                  Span & Elevation Profile Chart
+              <IosIconTile icon="bar-chart" bg="#007AFF" size={38} iconSize={20} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={[styles.cardTitle, { color: colors.text }]} numberOfLines={1}>
+                  Span & Elevation Profile
                 </Text>
-                <Text style={[styles.cardSub, { color: colors.textMuted, marginBottom: 0 }]}>
-                  See every tower height (RL) & spot the longest span instantly
+                <Text style={[styles.cardSub, { color: colors.textMuted, marginBottom: 0 }]} numberOfLines={1}>
+                  Tower heights (RL) & longest span chart
                 </Text>
               </View>
-              <Ionicons name="chevron-forward" size={18} color={colors.primary} />
+              <Ionicons name="chevron-forward" size={17} color={colors.textMuted} style={{ opacity: 0.7 }} />
             </TouchableOpacity>
             <SagCalculatorCard />
             <TwflZoneConverterCard />
@@ -999,85 +964,70 @@ export default function ToolsScreen() {
               </View>
             </TouchableOpacity>
 
-            <TouchableOpacity
-              activeOpacity={0.88}
-              onPress={async () => {
-                try {
-                  await exportPrintableHtmlReport();
-                } catch (err: any) {
-                  Alert.alert('Report Error', err?.message || 'Could not generate report.');
-                }
-              }}
+            <View
               style={[
                 styles.card,
                 {
                   backgroundColor: colors.surface,
-                  borderColor: colors.primary,
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 11,
+                  borderColor: colors.isDark ? colors.glassRim : colors.glassOuter,
+                  borderTopColor: colors.isDark ? colors.glassRimTop : colors.glassRim,
+                  padding: 0,
+                  overflow: 'hidden',
                 },
               ]}
             >
-              <View
-                style={{
-                  width: 42,
-                  height: 42,
-                  borderRadius: 16,
-                  backgroundColor: colors.infoSoft,
-                  alignItems: 'center',
-                  justifyContent: 'center',
+              <TouchableOpacity
+                activeOpacity={0.72}
+                onPress={async () => {
+                  try {
+                    await exportPrintableHtmlReport();
+                  } catch (err: any) {
+                    Alert.alert('Report Error', err?.message || 'Could not generate report.');
+                  }
                 }}
-              >
-                <Ionicons name="print-outline" size={21} color={colors.primary} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.cardTitle, { color: colors.text }]}>
-                  Printable PDF / HTML Report
-                </Text>
-                <Text style={[styles.cardSub, { color: colors.textMuted, marginBottom: 0 }]}>
-                  Print via USB HP printer or save as PDF from Chrome
-                </Text>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color={colors.primary} />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              activeOpacity={0.88}
-              onPress={() => setOfflineTilesVisible(true)}
-              style={[
-                styles.card,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor: '#0891B2',
+                style={{
                   flexDirection: 'row',
                   alignItems: 'center',
-                  gap: 11,
-                },
-              ]}
-            >
-              <View
-                style={{
-                  width: 42,
-                  height: 42,
-                  borderRadius: 16,
-                  backgroundColor: colors.infoSoft,
-                  alignItems: 'center',
-                  justifyContent: 'center',
+                  gap: 12,
+                  paddingHorizontal: 14,
+                  paddingVertical: 12,
                 }}
               >
-                <Ionicons name="cloud-download-outline" size={21} color="#0891B2" />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.cardTitle, { color: colors.text }]}>
-                  Offline Corridor Tile Cache
-                </Text>
-                <Text style={[styles.cardSub, { color: colors.textMuted, marginBottom: 0 }]}>
-                  Download free satellite/street tiles before zero-signal patrol
-                </Text>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color="#0891B2" />
-            </TouchableOpacity>
+                <IosIconTile icon="print" bg="#007AFF" size={32} iconSize={17} />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={{ fontSize: 15, fontWeight: '600', color: colors.text }} numberOfLines={1}>
+                    Printable PDF / HTML Report
+                  </Text>
+                  <Text style={{ fontSize: 12, color: colors.textMuted, marginTop: 1 }} numberOfLines={1}>
+                    Print via USB HP printer or save as PDF
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={17} color={colors.textMuted} style={{ opacity: 0.7 }} />
+              </TouchableOpacity>
+              <GlassSeparator insetLeft={58} />
+              <TouchableOpacity
+                activeOpacity={0.72}
+                onPress={() => setOfflineTilesVisible(true)}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 12,
+                  paddingHorizontal: 14,
+                  paddingVertical: 12,
+                }}
+              >
+                <IosIconTile icon="cloud-download" bg="#30B0C7" size={32} iconSize={17} />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={{ fontSize: 15, fontWeight: '600', color: colors.text }} numberOfLines={1}>
+                    Offline Corridor Tile Cache
+                  </Text>
+                  <Text style={{ fontSize: 12, color: colors.textMuted, marginTop: 1 }} numberOfLines={1}>
+                    Pre-download satellite/street tiles offline
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={17} color={colors.textMuted} style={{ opacity: 0.7 }} />
+              </TouchableOpacity>
+            </View>
 
             <View
               style={[
@@ -1099,70 +1049,70 @@ export default function ToolsScreen() {
                     ext: '.KMZ',
                     title: 'Google Earth',
                     sub: 'Best & smallest',
-                    tint: '#059669',
+                    tint: '#34C759',
                   },
                   {
                     key: 'kml' as const,
                     ext: '.KML',
                     title: 'Standard KML',
                     sub: 'QGIS & ArcGIS',
-                    tint: '#0284C7',
+                    tint: '#007AFF',
                   },
                   {
                     key: 'geojson' as const,
                     ext: '.GEOJSON',
                     title: 'Web GIS',
                     sub: 'Maps & geojson.io',
-                    tint: '#7C3AED',
+                    tint: '#AF52DE',
                   },
                   {
                     key: 'gpx' as const,
                     ext: '.GPX',
                     title: 'GPS Track',
                     sub: 'Garmin & OsmAnd',
-                    tint: '#D97706',
+                    tint: '#FF9500',
                   },
                   {
                     key: 'csv_towers' as const,
                     ext: '.CSV',
                     title: 'Towers Sheet',
                     sub: 'My Maps & Excel',
-                    tint: '#2563EB',
+                    tint: '#007AFF',
                   },
                   {
                     key: 'json' as const,
                     ext: '.JSON',
                     title: 'Full Backup',
                     sub: 'All offline data',
-                    tint: '#475569',
+                    tint: '#636366',
                   },
                   {
                     key: 'patrol' as const,
                     ext: '.CSV',
                     title: 'Patrol Logs',
                     sub: 'Status & remarks',
-                    tint: '#0891B2',
+                    tint: '#30B0C7',
                   },
                   {
                     key: 'lines' as const,
                     ext: '.CSV',
                     title: 'Lines List',
                     sub: `${lines.length} saved lines`,
-                    tint: '#3B82F6',
+                    tint: '#007AFF',
                   },
                   {
                     key: 'places' as const,
                     ext: '.CSV',
                     title: 'Saved Places',
                     sub: 'Gates & yards',
-                    tint: '#F59E0B',
+                    tint: '#FF9500',
                   },
                   {
                     key: 'earth' as const,
                     ext: '.CSV',
                     title: 'Earth Ω Log',
                     sub: `${earthReadings.length} readings`,
-                    tint: '#DC2626',
+                    tint: '#FF3B30',
                   },
                 ].map((item) => (
                   <TouchableOpacity
@@ -1212,36 +1162,36 @@ export default function ToolsScreen() {
               </View>
             </View>
 
+            <Text
+              style={{
+                fontSize: 11,
+                fontWeight: '700',
+                letterSpacing: 0.65,
+                color: colors.danger,
+                marginTop: 10,
+                marginBottom: 6,
+                marginLeft: 4,
+              }}
+            >
+              DATA CLEANUP & BULK REMOVE
+            </Text>
             <View
               style={[
                 styles.card,
-                styles.cleanupCard,
                 {
                   backgroundColor: colors.surface,
-                  borderColor: colors.danger,
+                  borderColor: colors.isDark ? colors.glassRim : colors.glassOuter,
+                  borderTopColor: colors.isDark ? colors.glassRimTop : colors.glassRim,
+                  padding: 0,
+                  overflow: 'hidden',
                 },
               ]}
             >
-              <View
-                style={[
-                  styles.cleanupBanner,
-                  { backgroundColor: colors.dangerSoft, borderColor: `${colors.danger}44` },
-                ]}
-              >
-                <Ionicons name="warning-outline" size={20} color={colors.danger} />
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.cardTitle, { color: colors.danger }]}>
-                    Data Cleanup & Bulk Remove
-                  </Text>
-                  <Text style={[styles.cleanupSub, { color: colors.danger }]}>
-                    Irreversible actions — asks for confirmation before deleting
-                  </Text>
-                </View>
-              </View>
               {[
                 {
                   label: 'Remove Only Sample/Demo Lines',
-                  icon: 'flask-outline' as const,
+                  icon: 'flask' as const,
+                  bg: '#FF9500',
                   onPress: () =>
                     confirmCleanup(
                       'Remove Sample Lines?',
@@ -1253,7 +1203,8 @@ export default function ToolsScreen() {
                 },
                 {
                   label: 'Clear All Patrol Logs',
-                  icon: 'clipboard-outline' as const,
+                  icon: 'clipboard' as const,
+                  bg: '#FF3B30',
                   onPress: () =>
                     confirmCleanup(
                       'Clear All Patrol Logs?',
@@ -1265,7 +1216,8 @@ export default function ToolsScreen() {
                 },
                 {
                   label: 'Clear All Saved Places',
-                  icon: 'bookmark-outline' as const,
+                  icon: 'bookmark' as const,
+                  bg: '#FF3B30',
                   onPress: () =>
                     confirmCleanup(
                       'Clear All Saved Places?',
@@ -1277,7 +1229,8 @@ export default function ToolsScreen() {
                 },
                 {
                   label: 'Clear All Earth Resistance Readings',
-                  icon: 'analytics-outline' as const,
+                  icon: 'analytics' as const,
+                  bg: '#FF3B30',
                   onPress: () =>
                     confirmCleanup(
                       'Clear Earth Readings?',
@@ -1289,7 +1242,8 @@ export default function ToolsScreen() {
                 },
                 {
                   label: 'Reset Entire App Data (Fresh Start)',
-                  icon: 'trash-outline' as const,
+                  icon: 'trash' as const,
+                  bg: '#D70015',
                   onPress: () =>
                     confirmCleanup(
                       'Reset ALL Local Data?',
@@ -1299,21 +1253,40 @@ export default function ToolsScreen() {
                       }
                     ),
                 },
-              ].map((row) => (
-                <TouchableOpacity
-                  key={row.label}
-                  onPress={row.onPress}
-                  style={[
-                    styles.cleanupRow,
-                    { backgroundColor: colors.dangerSoft, borderColor: `${colors.danger}66` },
-                  ]}
-                >
-                  <Ionicons name={row.icon} size={18} color={colors.danger} />
-                  <Text style={[styles.expTitle, { color: colors.danger, flex: 1 }]}>
-                    {row.label}
-                  </Text>
-                  <Ionicons name="chevron-forward" size={16} color={colors.danger} />
-                </TouchableOpacity>
+              ].map((row, idx, arr) => (
+                <View key={row.label}>
+                  <TouchableOpacity
+                    activeOpacity={0.72}
+                    onPress={row.onPress}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 12,
+                      paddingHorizontal: 14,
+                      paddingVertical: 12,
+                    }}
+                  >
+                    <IosIconTile icon={row.icon} bg={row.bg} size={28} iconSize={15} />
+                    <Text
+                      style={{
+                        flex: 1,
+                        fontSize: 14.5,
+                        fontWeight: '600',
+                        color: idx === arr.length - 1 ? colors.danger : colors.text,
+                      }}
+                      numberOfLines={1}
+                    >
+                      {row.label}
+                    </Text>
+                    <Ionicons
+                      name="chevron-forward"
+                      size={16}
+                      color={colors.textMuted}
+                      style={{ opacity: 0.7 }}
+                    />
+                  </TouchableOpacity>
+                  {idx < arr.length - 1 && <GlassSeparator insetLeft={54} />}
+                </View>
               ))}
             </View>
 
@@ -1500,66 +1473,6 @@ const styles = StyleSheet.create({
     flex: 1,
     overflow: 'hidden',
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 10,
-  },
-  headerTitleGroup: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingRight: 8,
-  },
-  title: {
-    fontSize: 22,
-    fontWeight: '900',
-  },
-  subtitle: {
-    fontSize: 13,
-    fontWeight: '600',
-    marginTop: 2,
-  },
-  freeBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 18,
-  },
-  freeBadgeText: {
-    fontSize: 11.5,
-    fontWeight: '800',
-  },
-  segmentedTrack: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginHorizontal: 16,
-    marginBottom: 10,
-    padding: 3,
-    borderRadius: 12,
-    borderCurve: 'continuous',
-    gap: 2,
-  },
-  subTab: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
-    height: 34,
-    paddingHorizontal: 6,
-    borderRadius: 9,
-    borderCurve: 'continuous',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'transparent',
-  },
-  subTabText: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
   body: {
     paddingHorizontal: 16,
     paddingBottom: 28,
@@ -1698,7 +1611,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#059669',
+    backgroundColor: '#34C759',
     paddingHorizontal: 9,
     paddingVertical: 4,
     borderRadius: 16,
@@ -1803,7 +1716,7 @@ const styles = StyleSheet.create({
     width: 26,
     height: 26,
     borderRadius: 8,
-    borderWidth: 1.5,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1839,7 +1752,7 @@ const styles = StyleSheet.create({
     fontStyle: 'italic',
   },
   exportHeroCard: {
-    backgroundColor: '#059669',
+    backgroundColor: '#34C759',
     borderColor: '#34D399',
     padding: 15,
   },
@@ -1935,35 +1848,6 @@ const styles = StyleSheet.create({
   expSub: {
     fontSize: 11,
     lineHeight: 14,
-  },
-  cleanupCard: {
-    marginTop: 8,
-    borderWidth: 1.5,
-  },
-  cleanupBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    borderRadius: 10,
-    borderWidth: 1,
-    padding: 10,
-    marginBottom: 4,
-  },
-  cleanupSub: {
-    fontSize: 11.5,
-    fontWeight: '600',
-    marginTop: 1,
-    opacity: 0.9,
-  },
-  cleanupRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    borderRadius: 14,
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    marginTop: 8,
   },
   brandFooter: {
     flexDirection: 'row',
