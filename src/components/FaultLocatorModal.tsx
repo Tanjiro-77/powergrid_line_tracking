@@ -81,6 +81,21 @@ export function FaultLocatorModal({
     }
   };
 
+  const renderStepHeader = (num: string, title: string) => (
+    <View style={styles.stepHeader}>
+      <View style={[styles.stepBadge, { backgroundColor: colors.primary }]}>
+        <Text style={[styles.stepBadgeText, { color: colors.primaryText }]}>{num}</Text>
+      </View>
+      <Text style={[styles.stepTitle, { color: colors.text }]}>{title}</Text>
+    </View>
+  );
+
+  const rawFaultRatio =
+    result && result.spanLengthM > 0
+      ? result.distanceFromFromTowerM / result.spanLengthM
+      : 0.5;
+  const clampedPinPct = Math.max(8, Math.min(92, rawFaultRatio * 100));
+
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View style={[styles.backdrop, { backgroundColor: colors.overlay }]}>
@@ -102,24 +117,35 @@ export function FaultLocatorModal({
                 Fault Locator (TWFL)
               </Text>
               <Text style={[styles.subtitle, { color: colors.textMuted }]}>
-                Estimate nearest tower span from relay distance
+                Pinpoint nearest tower span from relay distance
               </Text>
             </View>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-              <Ionicons name="close" size={24} color={colors.text} />
+            <TouchableOpacity
+              onPress={onClose}
+              style={[styles.closeBtn, { backgroundColor: colors.surfaceAlt }]}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityLabel="Close fault locator"
+            >
+              <Ionicons name="close" size={20} color={colors.text} />
             </TouchableOpacity>
           </View>
 
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.body}>
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.body}
+          >
             {lines.length === 0 ? (
               <View style={[styles.emptyCard, { borderColor: colors.border }]}>
+                <Ionicons name="git-branch-outline" size={28} color={colors.textMuted} />
                 <Text style={[styles.emptyText, { color: colors.textMuted }]}>
                   Import a KML/KMZ line or load sample data first to run TWFL fault estimation.
                 </Text>
               </View>
             ) : (
               <>
-                <Text style={[styles.label, { color: colors.textMuted }]}>SELECT LINE</Text>
+                {/* Step 1 */}
+                {renderStepHeader('1', 'Select Transmission Line')}
                 <ScrollView
                   horizontal
                   showsHorizontalScrollIndicator={false}
@@ -134,6 +160,7 @@ export function FaultLocatorModal({
                           setSelectedLineId(line.id);
                           setResult(null);
                         }}
+                        activeOpacity={0.75}
                         style={[
                           styles.lineChip,
                           {
@@ -159,17 +186,20 @@ export function FaultLocatorModal({
 
                 {selectedLine && (
                   <Text style={[styles.hint, { color: colors.textSecondary }]}>
-                    Total line length: {selectedLine.totalLengthKm.toFixed(2)} km ·{' '}
+                    Length: {selectedLine.totalLengthKm.toFixed(2)} km ·{' '}
                     {selectedLine.towerCount} towers
                   </Text>
                 )}
 
-                <Text style={[styles.label, { color: colors.textMuted }]}>
-                  REFERENCE SUBSTATION END
-                </Text>
+                {/* Step 2 */}
+                {renderStepHeader('2', 'Choose Reference Substation End')}
                 <View style={styles.endRow}>
                   <TouchableOpacity
-                    onPress={() => setReferenceEnd('A')}
+                    onPress={() => {
+                      setReferenceEnd('A');
+                      setResult(null);
+                    }}
+                    activeOpacity={0.75}
                     style={[
                       styles.endBtn,
                       {
@@ -182,6 +212,19 @@ export function FaultLocatorModal({
                   >
                     <Text
                       style={[
+                        styles.endBtnTag,
+                        {
+                          color:
+                            referenceEnd === 'A'
+                              ? colors.primaryText
+                              : colors.textMuted,
+                        },
+                      ]}
+                    >
+                      END-A
+                    </Text>
+                    <Text
+                      style={[
                         styles.endBtnText,
                         {
                           color:
@@ -190,11 +233,16 @@ export function FaultLocatorModal({
                       ]}
                       numberOfLines={1}
                     >
-                      End-A: {selectedLine?.endAName || 'Start S/S'}
+                      {selectedLine?.endAName || 'Start S/S'}
                     </Text>
                   </TouchableOpacity>
+
                   <TouchableOpacity
-                    onPress={() => setReferenceEnd('B')}
+                    onPress={() => {
+                      setReferenceEnd('B');
+                      setResult(null);
+                    }}
+                    activeOpacity={0.75}
                     style={[
                       styles.endBtn,
                       {
@@ -207,6 +255,19 @@ export function FaultLocatorModal({
                   >
                     <Text
                       style={[
+                        styles.endBtnTag,
+                        {
+                          color:
+                            referenceEnd === 'B'
+                              ? colors.primaryText
+                              : colors.textMuted,
+                        },
+                      ]}
+                    >
+                      END-B
+                    </Text>
+                    <Text
+                      style={[
                         styles.endBtnText,
                         {
                           color:
@@ -215,14 +276,13 @@ export function FaultLocatorModal({
                       ]}
                       numberOfLines={1}
                     >
-                      End-B: {selectedLine?.endBName || 'Remote S/S'}
+                      {selectedLine?.endBName || 'Remote S/S'}
                     </Text>
                   </TouchableOpacity>
                 </View>
 
-                <Text style={[styles.label, { color: colors.textMuted }]}>
-                  TWFL FAULT DISTANCE (KM)
-                </Text>
+                {/* Step 3 */}
+                {renderStepHeader('3', 'Enter TWFL Fault Distance (km)')}
                 <View style={styles.inputRow}>
                   <TextInput
                     value={distanceInput}
@@ -230,6 +290,8 @@ export function FaultLocatorModal({
                     placeholder="e.g. 2.45"
                     placeholderTextColor={colors.textMuted}
                     keyboardType="decimal-pad"
+                    returnKeyType="done"
+                    onSubmitEditing={handleCalculate}
                     style={[
                       styles.input,
                       {
@@ -242,6 +304,7 @@ export function FaultLocatorModal({
                   <TouchableOpacity
                     onPress={handleCalculate}
                     disabled={calculating}
+                    activeOpacity={0.85}
                     style={[styles.calcBtn, { backgroundColor: colors.danger }]}
                   >
                     {calculating ? (
@@ -249,7 +312,7 @@ export function FaultLocatorModal({
                     ) : (
                       <>
                         <Ionicons name="locate" size={18} color="#FFFFFF" />
-                        <Text style={styles.calcBtnText}>Locate</Text>
+                        <Text style={styles.calcBtnText}>Locate Span</Text>
                       </>
                     )}
                   </TouchableOpacity>
@@ -265,26 +328,124 @@ export function FaultLocatorModal({
                       },
                     ]}
                   >
-                    <Text style={[styles.resHeading, { color: colors.danger }]}>
-                      ESTIMATED FAULT SPAN
-                    </Text>
+                    <View style={styles.resHeaderRow}>
+                      <Ionicons name="warning" size={15} color={colors.danger} />
+                      <Text style={[styles.resHeading, { color: colors.danger }]}>
+                        ESTIMATED FAULT SPAN
+                      </Text>
+                    </View>
                     <Text style={[styles.resSpan, { color: colors.text }]}>
-                      Between Loc {result.fromTower.locNo} & Loc {result.toTower.locNo}
+                      Loc {result.fromTower.locNo} ↔ Loc {result.toTower.locNo}
                     </Text>
                     <Text style={[styles.resMeta, { color: colors.textSecondary }]}>
                       {result.fromKm.toFixed(2)} – {result.toKm.toFixed(2)} km from End-
-                      {result.referenceEnd} (span {Math.round(result.spanLengthM)} m)
+                      {result.referenceEnd} · Span {Math.round(result.spanLengthM)} m
                     </Text>
-                    <Text style={[styles.resMeta, { color: colors.textSecondary }]}>
-                      ≈ {Math.round(result.distanceFromFromTowerM)} m from Loc{' '}
-                      {result.fromTower.locNo} · ≈ {Math.round(result.distanceFromToTowerM)}{' '}
-                      m from Loc {result.toTower.locNo}
-                    </Text>
+
+                    {/* Visual Span Diagram Bar */}
+                    <View
+                      style={[
+                        styles.diagramCard,
+                        { backgroundColor: colors.surface, borderColor: colors.border },
+                      ]}
+                    >
+                      <View style={styles.diagramLabelsTop}>
+                        <Text style={[styles.diagramTowerLabel, { color: colors.text }]}>
+                          Loc {result.fromTower.locNo}
+                        </Text>
+                        <Text style={[styles.diagramSpanTotal, { color: colors.textMuted }]}>
+                          {Math.round(result.spanLengthM)} m span
+                        </Text>
+                        <Text style={[styles.diagramTowerLabel, { color: colors.text }]}>
+                          Loc {result.toTower.locNo}
+                        </Text>
+                      </View>
+
+                      <View style={styles.trackArea}>
+                        {/* Base track */}
+                        <View
+                          style={[
+                            styles.trackLine,
+                            { backgroundColor: colors.border },
+                          ]}
+                        />
+                        {/* Filled segment up to fault */}
+                        <View
+                          style={[
+                            styles.trackFill,
+                            {
+                              width: `${clampedPinPct}%`,
+                              backgroundColor: colors.danger,
+                            },
+                          ]}
+                        />
+                        {/* Left tower dot */}
+                        <View
+                          style={[
+                            styles.towerDotLeft,
+                            {
+                              backgroundColor: colors.primary,
+                              borderColor: colors.surface,
+                            },
+                          ]}
+                        />
+                        {/* Right tower dot */}
+                        <View
+                          style={[
+                            styles.towerDotRight,
+                            {
+                              backgroundColor: colors.primary,
+                              borderColor: colors.surface,
+                            },
+                          ]}
+                        />
+                        {/* Proportional lightning pin */}
+                        <View
+                          style={[
+                            styles.faultPinWrap,
+                            {
+                              left: `${clampedPinPct}%`,
+                              backgroundColor: colors.danger,
+                              borderColor: colors.surface,
+                            },
+                          ]}
+                        >
+                          <Text style={styles.faultPinEmoji}>⚡</Text>
+                        </View>
+                      </View>
+
+                      <View style={styles.diagramLabelsBottom}>
+                        <Text style={[styles.diagramDistText, { color: colors.danger }]}>
+                          {Math.round(result.distanceFromFromTowerM)} m from{' '}
+                          {result.fromTower.locNo}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.diagramDistText,
+                            { color: colors.textSecondary, textAlign: 'right' },
+                          ]}
+                        >
+                          {Math.round(result.distanceFromToTowerM)} m from{' '}
+                          {result.toTower.locNo}
+                        </Text>
+                      </View>
+                    </View>
+
                     {result.clamped && (
-                      <Text style={[styles.clampedWarn, { color: colors.warning }]}>
-                        ⚠ Input exceeds cumulative tower length (
-                        {result.totalLengthKm.toFixed(2)} km) — clamped to nearest end.
-                      </Text>
+                      <View
+                        style={[
+                          styles.clampedBanner,
+                          {
+                            backgroundColor: colors.warningSoft,
+                            borderColor: colors.warning,
+                          },
+                        ]}
+                      >
+                        <Text style={[styles.clampedWarn, { color: colors.warning }]}>
+                          Input exceeds cumulative tower length (
+                          {result.totalLengthKm.toFixed(2)} km) — clamped to nearest end.
+                        </Text>
+                      </View>
                     )}
 
                     <TouchableOpacity
@@ -292,6 +453,7 @@ export function FaultLocatorModal({
                         onShowFaultOnMap(result);
                         onClose();
                       }}
+                      activeOpacity={0.85}
                       style={[styles.showMapBtn, { backgroundColor: colors.primary }]}
                     >
                       <Ionicons name="map" size={18} color={colors.primaryText} />
@@ -311,11 +473,12 @@ export function FaultLocatorModal({
                             `Loc ${result.fromTower.locNo}`
                           )
                         }
+                        activeOpacity={0.85}
                         style={[styles.navMiniBtn, { backgroundColor: '#059669' }]}
                       >
                         <Ionicons name="navigate" size={15} color="#FFFFFF" />
-                        <Text style={styles.navMiniText}>
-                          Go Loc {result.fromTower.locNo}
+                        <Text style={styles.navMiniText} numberOfLines={1}>
+                          Navigate Loc {result.fromTower.locNo}
                         </Text>
                       </TouchableOpacity>
                       <TouchableOpacity
@@ -326,11 +489,12 @@ export function FaultLocatorModal({
                             `Loc ${result.toTower.locNo}`
                           )
                         }
+                        activeOpacity={0.85}
                         style={[styles.navMiniBtn, { backgroundColor: '#047857' }]}
                       >
                         <Ionicons name="navigate" size={15} color="#FFFFFF" />
-                        <Text style={styles.navMiniText}>
-                          Go Loc {result.toTower.locNo}
+                        <Text style={styles.navMiniText} numberOfLines={1}>
+                          Navigate Loc {result.toTower.locNo}
                         </Text>
                       </TouchableOpacity>
                     </View>
@@ -354,11 +518,11 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   sheet: {
-    maxHeight: '85%',
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
+    maxHeight: '88%',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
     borderTopWidth: 1,
-    paddingBottom: 24,
+    paddingBottom: 20,
   },
   handle: {
     width: 42,
@@ -383,25 +547,47 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 19,
-    fontWeight: '800',
+    fontWeight: '900',
+    letterSpacing: -0.2,
   },
   subtitle: {
     fontSize: 12.5,
+    fontWeight: '500',
     marginTop: 1,
   },
   closeBtn: {
-    padding: 6,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   body: {
     paddingHorizontal: 18,
-    paddingBottom: 16,
+    paddingBottom: 18,
   },
-  label: {
-    fontSize: 11.5,
+  stepHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 14,
+    marginBottom: 8,
+  },
+  stepBadge: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepBadgeText: {
+    fontSize: 12,
+    fontWeight: '900',
+  },
+  stepTitle: {
+    fontSize: 13.5,
     fontWeight: '800',
-    letterSpacing: 0.7,
-    marginTop: 10,
-    marginBottom: 7,
+    letterSpacing: 0.1,
   },
   lineChips: {
     gap: 8,
@@ -411,11 +597,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    borderRadius: 10,
+    paddingHorizontal: 13,
+    minHeight: 40,
+    borderRadius: 11,
     borderWidth: 1.25,
-    maxWidth: 260,
+    maxWidth: 270,
   },
   dot: {
     width: 10,
@@ -428,25 +614,32 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   hint: {
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: '600',
-    marginTop: 4,
+    marginTop: 5,
+    fontVariant: ['tabular-nums'],
   },
   endRow: {
     flexDirection: 'row',
-    gap: 8,
+    gap: 9,
   },
   endBtn: {
     flex: 1,
-    paddingHorizontal: 10,
-    paddingVertical: 11,
-    borderRadius: 10,
-    borderWidth: 1,
+    paddingHorizontal: 11,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1.25,
     alignItems: 'center',
+    gap: 2,
+  },
+  endBtnTag: {
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 0.6,
   },
   endBtnText: {
-    fontSize: 12.5,
-    fontWeight: '700',
+    fontSize: 13,
+    fontWeight: '800',
   },
   inputRow: {
     flexDirection: 'row',
@@ -454,12 +647,13 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
-    height: 48,
-    borderRadius: 11,
+    height: 50,
+    borderRadius: 12,
     borderWidth: 1.25,
     paddingHorizontal: 14,
-    fontSize: 17,
+    fontSize: 18,
     fontWeight: '800',
+    fontVariant: ['tabular-nums'],
   },
   calcBtn: {
     flexDirection: 'row',
@@ -467,19 +661,24 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 6,
     paddingHorizontal: 18,
-    height: 48,
-    borderRadius: 11,
+    height: 50,
+    borderRadius: 12,
   },
   calcBtnText: {
     color: '#FFFFFF',
-    fontSize: 15,
+    fontSize: 14.5,
     fontWeight: '800',
   },
   resultCard: {
-    marginTop: 16,
-    borderRadius: 14,
+    marginTop: 18,
+    borderRadius: 16,
     borderWidth: 1.5,
     padding: 14,
+  },
+  resHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
   },
   resHeading: {
     fontSize: 11,
@@ -487,27 +686,122 @@ const styles = StyleSheet.create({
     letterSpacing: 0.7,
   },
   resSpan: {
-    fontSize: 18,
+    fontSize: 20,
     fontWeight: '900',
-    marginTop: 4,
+    marginTop: 3,
+    letterSpacing: -0.2,
   },
   resMeta: {
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: '600',
-    marginTop: 3,
+    marginTop: 2,
+    fontVariant: ['tabular-nums'],
+  },
+  diagramCard: {
+    marginTop: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+  },
+  diagramLabelsTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  diagramTowerLabel: {
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  diagramSpanTotal: {
+    fontSize: 11,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
+  trackArea: {
+    height: 36,
+    justifyContent: 'center',
+    position: 'relative',
+    marginHorizontal: 6,
+  },
+  trackLine: {
+    height: 5,
+    borderRadius: 3,
+    width: '100%',
+  },
+  trackFill: {
+    position: 'absolute',
+    left: 0,
+    height: 5,
+    borderRadius: 3,
+  },
+  towerDotLeft: {
+    position: 'absolute',
+    left: -6,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    borderWidth: 2,
+  },
+  towerDotRight: {
+    position: 'absolute',
+    right: -6,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    borderWidth: 2,
+  },
+  faultPinWrap: {
+    position: 'absolute',
+    marginLeft: -15,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 3,
+    shadowColor: '#000',
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+  },
+  faultPinEmoji: {
+    fontSize: 14,
+    lineHeight: 16,
+  },
+  diagramLabelsBottom: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginTop: 4,
+  },
+  diagramDistText: {
+    flex: 1,
+    fontSize: 11.5,
+    fontWeight: '800',
+    fontVariant: ['tabular-nums'],
+  },
+  clampedBanner: {
+    marginTop: 10,
+    borderRadius: 9,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
   },
   clampedWarn: {
     fontSize: 12,
     fontWeight: '700',
-    marginTop: 6,
+    lineHeight: 17,
   },
   showMapBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 7,
-    height: 44,
-    borderRadius: 10,
+    height: 46,
+    borderRadius: 11,
     marginTop: 12,
   },
   showMapBtnText: {
@@ -525,23 +819,28 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 5,
-    height: 40,
-    borderRadius: 9,
+    height: 42,
+    paddingHorizontal: 8,
+    borderRadius: 10,
   },
   navMiniText: {
     color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '700',
+    fontSize: 12.5,
+    fontWeight: '800',
+    flexShrink: 1,
   },
   emptyCard: {
     borderWidth: 1,
     borderStyle: 'dashed',
-    borderRadius: 12,
-    padding: 20,
+    borderRadius: 13,
+    padding: 22,
     alignItems: 'center',
+    gap: 8,
+    marginTop: 8,
   },
   emptyText: {
     fontSize: 13.5,
     textAlign: 'center',
+    lineHeight: 19,
   },
 });

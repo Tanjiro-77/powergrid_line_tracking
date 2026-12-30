@@ -1,9 +1,11 @@
+import { useMemo, useState } from 'react';
 import {
   Modal,
   ScrollView,
   StyleSheet,
   Switch,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -43,11 +45,31 @@ export function LayersSheet({
   onRefresh,
 }: LayersSheetProps) {
   const { colors } = useTheme();
+  const [searchQuery, setSearchQuery] = useState('');
 
-  const filteredLines =
-    voltageFilter === 'ALL'
-      ? lines
-      : lines.filter((l) => l.voltageClass === voltageFilter);
+  const visibleCount = useMemo(
+    () => lines.filter((l) => l.visible).length,
+    [lines]
+  );
+  const visibilityRatio = lines.length > 0 ? visibleCount / lines.length : 0;
+  const visibilityPct = Math.round(visibilityRatio * 100);
+
+  const filteredLines = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return lines.filter((l) => {
+      if (voltageFilter !== 'ALL' && l.voltageClass !== voltageFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        l.name.toLowerCase().includes(q) ||
+        l.voltageLabel.toLowerCase().includes(q) ||
+        l.endAName.toLowerCase().includes(q) ||
+        l.endBName.toLowerCase().includes(q) ||
+        l.fileName.toLowerCase().includes(q)
+      );
+    });
+  }, [lines, voltageFilter, searchQuery]);
 
   const toggleLine = async (line: TransmissionLine) => {
     await updateLineVisibility(line.id, !line.visible);
@@ -69,10 +91,11 @@ export function LayersSheet({
       <TouchableOpacity
         key={key}
         onPress={() => onLayerOptionsChange({ ...layerOptions, [key]: !active })}
+        activeOpacity={0.75}
         style={[
           styles.catChip,
           {
-            backgroundColor: active ? colors.primary : colors.surfaceAlt,
+            backgroundColor: active ? colors.primary : colors.bg,
             borderColor: active ? colors.primary : colors.border,
           },
         ]}
@@ -85,7 +108,7 @@ export function LayersSheet({
         <Text
           style={[
             styles.catChipText,
-            { color: active ? colors.primaryText : colors.textSecondary },
+            { color: active ? colors.primaryText : colors.text },
           ]}
         >
           {label}
@@ -107,21 +130,89 @@ export function LayersSheet({
         >
           <View style={[styles.handle, { backgroundColor: colors.border }]} />
           <View style={styles.header}>
-            <View>
+            <View style={{ flex: 1 }}>
               <Text style={[styles.title, { color: colors.text }]}>Transmission Layers</Text>
               <Text style={[styles.subtitle, { color: colors.textMuted }]}>
-                {lines.filter((l) => l.visible).length} of {lines.length} lines visible
+                Manage corridor visibility & map overlays
               </Text>
             </View>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-              <Ionicons name="close" size={24} color={colors.text} />
+            <TouchableOpacity
+              onPress={onClose}
+              style={[styles.closeBtn, { backgroundColor: colors.surfaceAlt }]}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityLabel="Close layers sheet"
+            >
+              <Ionicons name="close" size={20} color={colors.text} />
             </TouchableOpacity>
           </View>
 
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.body}>
+          {/* Compact visible-vs-total summary strip with progress bar */}
+          <View
+            style={[
+              styles.summaryStrip,
+              { backgroundColor: colors.bg, borderColor: colors.border },
+            ]}
+          >
+            <View style={styles.summaryTopRow}>
+              <View style={styles.summaryLabelRow}>
+                <Ionicons name="layers" size={14} color={colors.primary} />
+                <Text style={[styles.summaryText, { color: colors.text }]}>
+                  {visibleCount} of {lines.length} lines visible
+                </Text>
+              </View>
+              <View
+                style={[
+                  styles.pctBadge,
+                  {
+                    backgroundColor:
+                      visibleCount === lines.length && lines.length > 0
+                        ? colors.successSoft
+                        : colors.infoSoft,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.pctText,
+                    {
+                      color:
+                        visibleCount === lines.length && lines.length > 0
+                          ? colors.success
+                          : colors.primary,
+                    },
+                  ]}
+                >
+                  {visibilityPct}%
+                </Text>
+              </View>
+            </View>
+            <View style={[styles.progressTrack, { backgroundColor: colors.surfaceAlt }]}>
+              <View
+                style={[
+                  styles.progressFill,
+                  {
+                    width: `${visibilityPct}%`,
+                    backgroundColor:
+                      visibleCount === lines.length && lines.length > 0
+                        ? colors.success
+                        : colors.primary,
+                  },
+                ]}
+              />
+            </View>
+          </View>
+
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.body}
+          >
             {/* Voltage filter chips */}
             <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>
               VOLTAGE FILTER
+            </Text>
+            <Text style={[styles.helperCaption, { color: colors.textSecondary }]}>
+              Filter loaded corridors by rated kV class to declutter dense regions.
             </Text>
             <ScrollView
               horizontal
@@ -134,10 +225,11 @@ export function LayersSheet({
                   <TouchableOpacity
                     key={vf.key}
                     onPress={() => onVoltageFilterChange(vf.key)}
+                    activeOpacity={0.75}
                     style={[
                       styles.filterChip,
                       {
-                        backgroundColor: active ? colors.primary : colors.surfaceAlt,
+                        backgroundColor: active ? colors.primary : colors.bg,
                         borderColor: active ? colors.primary : colors.border,
                       },
                     ]}
@@ -159,6 +251,10 @@ export function LayersSheet({
             <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>
               MAP FEATURES
             </Text>
+            <Text style={[styles.helperCaption, { color: colors.textSecondary }]}>
+              Line Path: route corridors · Towers: structure pins · Substations: S/S ends ·
+              Crossings: road/rail/river markers.
+            </Text>
             <View style={styles.catGrid}>
               {categoryChip('towers', 'Towers', 'location')}
               {categoryChip('polylines', 'Line Path', 'git-commit')}
@@ -168,19 +264,21 @@ export function LayersSheet({
 
             {/* Bulk Show / Hide */}
             <View style={styles.bulkRow}>
-              <Text style={[styles.sectionLabel, { color: colors.textMuted, marginTop: 0 }]}>
+              <Text style={[styles.sectionLabel, { color: colors.textMuted, marginTop: 0, marginBottom: 0 }]}>
                 LOADED LINES ({filteredLines.length})
               </Text>
               <View style={styles.bulkBtns}>
                 <TouchableOpacity
                   onPress={() => toggleAll(true)}
-                  style={[styles.bulkBtn, { backgroundColor: colors.surfaceAlt }]}
+                  style={[styles.bulkBtn, { backgroundColor: colors.infoSoft }]}
+                  hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
                 >
                   <Text style={[styles.bulkBtnText, { color: colors.primary }]}>Show All</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   onPress={() => toggleAll(false)}
                   style={[styles.bulkBtn, { backgroundColor: colors.surfaceAlt }]}
+                  hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
                 >
                   <Text style={[styles.bulkBtnText, { color: colors.textSecondary }]}>
                     Hide All
@@ -189,13 +287,56 @@ export function LayersSheet({
               </View>
             </View>
 
+            {/* Inline Search Lines Input */}
+            <View
+              style={[
+                styles.searchWrap,
+                { backgroundColor: colors.bg, borderColor: colors.border },
+              ]}
+            >
+              <Ionicons name="search" size={17} color={colors.textMuted} />
+              <TextInput
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+                placeholder="Search lines by name, kV, or substation..."
+                placeholderTextColor={colors.textMuted}
+                style={[styles.searchInput, { color: colors.text }]}
+                autoCorrect={false}
+                clearButtonMode="never"
+                returnKeyType="search"
+              />
+              {searchQuery.length > 0 && (
+                <TouchableOpacity
+                  onPress={() => setSearchQuery('')}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  accessibilityLabel="Clear line search"
+                >
+                  <Ionicons name="close-circle" size={18} color={colors.textMuted} />
+                </TouchableOpacity>
+              )}
+            </View>
+
             {filteredLines.length === 0 ? (
               <View style={[styles.emptyCard, { borderColor: colors.border }]}>
                 <Ionicons name="layers-outline" size={28} color={colors.textMuted} />
                 <Text style={[styles.emptyText, { color: colors.textMuted }]}>
-                  No lines match this filter. Import KML/KMZ files or load sample lines from the
-                  Lines tab.
+                  {searchQuery.trim().length > 0
+                    ? `No lines match "${searchQuery.trim()}".`
+                    : 'No lines match this filter. Import KML/KMZ files or load sample lines from the Lines tab.'}
                 </Text>
+                {(searchQuery.trim().length > 0 || voltageFilter !== 'ALL') && (
+                  <TouchableOpacity
+                    onPress={() => {
+                      setSearchQuery('');
+                      onVoltageFilterChange('ALL');
+                    }}
+                    style={[styles.clearFilterBtn, { backgroundColor: colors.infoSoft }]}
+                  >
+                    <Text style={[styles.clearFilterText, { color: colors.primary }]}>
+                      Reset Filters
+                    </Text>
+                  </TouchableOpacity>
+                )}
               </View>
             ) : (
               filteredLines.map((line) => (
@@ -203,7 +344,11 @@ export function LayersSheet({
                   key={line.id}
                   style={[
                     styles.lineCard,
-                    { backgroundColor: colors.bg, borderColor: colors.border },
+                    {
+                      backgroundColor: colors.bg,
+                      borderColor: line.visible ? colors.border : `${colors.border}99`,
+                      opacity: line.visible ? 1 : 0.72,
+                    },
                   ]}
                 >
                   <View style={[styles.colorBar, { backgroundColor: line.color }]} />
@@ -234,17 +379,23 @@ export function LayersSheet({
                         onFitToLine(line);
                         onClose();
                       }}
-                      style={[styles.fitBtn, { backgroundColor: colors.surfaceAlt }]}
+                      style={[
+                        styles.fitBtn,
+                        { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+                      ]}
+                      activeOpacity={0.75}
                       accessibilityLabel={`Fit to ${line.name}`}
                     >
-                      <Ionicons name="scan" size={16} color={colors.primary} />
+                      <Ionicons name="scan" size={18} color={colors.primary} />
                     </TouchableOpacity>
-                    <Switch
-                      value={line.visible}
-                      onValueChange={() => toggleLine(line)}
-                      trackColor={{ false: colors.surfaceAlt, true: `${line.color}88` }}
-                      thumbColor={line.visible ? line.color : colors.textMuted}
-                    />
+                    <View style={styles.switchWrap}>
+                      <Switch
+                        value={line.visible}
+                        onValueChange={() => toggleLine(line)}
+                        trackColor={{ false: colors.surfaceAlt, true: `${line.color}88` }}
+                        thumbColor={line.visible ? line.color : colors.textMuted}
+                      />
+                    </View>
                   </View>
                 </View>
               ))
@@ -265,11 +416,11 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   sheet: {
-    maxHeight: '80%',
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
+    maxHeight: '84%',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
     borderTopWidth: 1,
-    paddingBottom: 24,
+    paddingBottom: 20,
   },
   handle: {
     width: 42,
@@ -283,28 +434,84 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 18,
-    paddingVertical: 12,
+    paddingTop: 12,
+    paddingBottom: 10,
+    gap: 10,
   },
   title: {
     fontSize: 19,
-    fontWeight: '800',
+    fontWeight: '900',
+    letterSpacing: -0.2,
   },
   subtitle: {
-    fontSize: 13,
-    marginTop: 2,
+    fontSize: 12.5,
+    fontWeight: '500',
+    marginTop: 1,
   },
   closeBtn: {
-    padding: 6,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  summaryStrip: {
+    marginHorizontal: 18,
+    marginBottom: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 13,
+    borderWidth: 1,
+    gap: 8,
+  },
+  summaryTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  summaryLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  summaryText: {
+    fontSize: 13,
+    fontWeight: '800',
+    fontVariant: ['tabular-nums'],
+  },
+  pctBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  pctText: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    fontVariant: ['tabular-nums'],
+  },
+  progressTrack: {
+    height: 6,
+    borderRadius: 3,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    borderRadius: 3,
   },
   body: {
     paddingHorizontal: 18,
-    paddingBottom: 16,
+    paddingBottom: 18,
   },
   sectionLabel: {
-    fontSize: 11.5,
+    fontSize: 11,
     fontWeight: '800',
     letterSpacing: 0.7,
     marginTop: 10,
+    marginBottom: 3,
+  },
+  helperCaption: {
+    fontSize: 11.5,
+    lineHeight: 16,
     marginBottom: 8,
   },
   chipRow: {
@@ -312,9 +519,10 @@ const styles = StyleSheet.create({
     paddingBottom: 4,
   },
   filterChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
+    paddingHorizontal: 15,
+    minHeight: 38,
+    justifyContent: 'center',
+    borderRadius: 999,
     borderWidth: 1,
   },
   filterChipText: {
@@ -325,15 +533,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
-    marginBottom: 12,
+    marginBottom: 14,
   },
   catChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 10,
+    paddingHorizontal: 13,
+    minHeight: 38,
+    borderRadius: 11,
     borderWidth: 1,
   },
   catChipText: {
@@ -344,7 +552,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginTop: 4,
     marginBottom: 10,
   },
   bulkBtns: {
@@ -353,33 +560,50 @@ const styles = StyleSheet.create({
   },
   bulkBtn: {
     paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
+    paddingVertical: 7,
+    borderRadius: 9,
   },
   bulkBtnText: {
     fontSize: 12.5,
-    fontWeight: '700',
+    fontWeight: '800',
+  },
+  searchWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    height: 44,
+    marginBottom: 12,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 13.5,
+    fontWeight: '600',
+    paddingVertical: 0,
   },
   lineCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 12,
+    borderRadius: 13,
     borderWidth: 1,
     overflow: 'hidden',
     marginBottom: 9,
   },
   colorBar: {
-    width: 6,
+    width: 7,
     alignSelf: 'stretch',
   },
   lineInfo: {
     flex: 1,
-    paddingVertical: 10,
+    paddingVertical: 11,
     paddingHorizontal: 12,
   },
   lineName: {
     fontSize: 14.5,
-    fontWeight: '700',
+    fontWeight: '800',
+    lineHeight: 19,
   },
   metaRow: {
     flexDirection: 'row',
@@ -389,9 +613,9 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   voltageBadge: {
-    paddingHorizontal: 7,
+    paddingHorizontal: 8,
     paddingVertical: 2,
-    borderRadius: 6,
+    borderRadius: 999,
     borderWidth: 1,
   },
   voltageText: {
@@ -401,6 +625,7 @@ const styles = StyleSheet.create({
   metaText: {
     fontSize: 12,
     fontWeight: '600',
+    fontVariant: ['tabular-nums'],
   },
   lineActions: {
     flexDirection: 'row',
@@ -409,23 +634,40 @@ const styles = StyleSheet.create({
     paddingRight: 8,
   },
   fitBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 8,
+    width: 42,
+    height: 42,
+    borderRadius: 11,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  switchWrap: {
+    minWidth: 44,
+    minHeight: 44,
     alignItems: 'center',
     justifyContent: 'center',
   },
   emptyCard: {
     borderWidth: 1,
     borderStyle: 'dashed',
-    borderRadius: 12,
+    borderRadius: 13,
     padding: 20,
     alignItems: 'center',
-    gap: 8,
+    gap: 9,
   },
   emptyText: {
     fontSize: 13.5,
     textAlign: 'center',
     lineHeight: 19,
+  },
+  clearFilterBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 9,
+    marginTop: 2,
+  },
+  clearFilterText: {
+    fontSize: 13,
+    fontWeight: '800',
   },
 });

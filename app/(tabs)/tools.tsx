@@ -13,6 +13,8 @@ import { useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ExportModal } from '@/src/components/ExportModal';
+import { HelpGuideModal } from '@/src/components/HelpGuideModal';
 import {
   EarthResistanceCard,
   SagCalculatorCard,
@@ -22,6 +24,11 @@ import { useGrid } from '@/src/context/GridContext';
 import { useTheme } from '@/src/context/ThemeContext';
 import {
   addPatrolLog,
+  clearAllAppData,
+  clearAllEarthReadings,
+  clearAllSavedPlaces,
+  deletePatrolLogsByStatus,
+  deleteSampleLines,
   EarthReading,
   getEarthReadings,
   getSetting,
@@ -29,12 +36,13 @@ import {
   setSetting,
 } from '@/src/db/database';
 import {
-  exportAllDataAsKml,
+  DEFAULT_EXPORT_OPTIONS,
   exportEarthCsv,
-  exportFullBackupJson,
+  ExportFormat,
   exportLinesCsv,
   exportPatrolLogsCsv,
   exportPlacesCsv,
+  runCustomExport,
 } from '@/src/utils/exporters';
 import { estimateFaultLocation } from '@/src/utils/geo';
 import { buildGoogleMapsLink } from '@/src/utils/navigation';
@@ -73,9 +81,12 @@ const VOLTAGE_SAFETY_NOTES = [
 
 export default function ToolsScreen() {
   const { colors } = useTheme();
-  const { lines } = useGrid();
+  const { lines, refreshLines } = useGrid();
 
   const [tab, setTab] = useState<ToolsTab>('dispatch');
+  const [exportModalVisible, setExportModalVisible] = useState(false);
+  const [exportInitialFormat, setExportInitialFormat] = useState<ExportFormat>('kmz');
+  const [helpVisible, setHelpVisible] = useState(false);
 
   // Tripping dispatch state
   const [selectedLineId, setSelectedLineId] = useState('');
@@ -212,13 +223,26 @@ export default function ToolsScreen() {
     }
   };
 
-  const exportAny = async (kind: 'kml' | 'json' | 'patrol' | 'lines' | 'places' | 'earth') => {
+  const exportAny = async (
+    kind: 'kmz' | 'kml' | 'geojson' | 'gpx' | 'csv_towers' | 'json' | 'patrol' | 'lines' | 'places' | 'earth'
+  ) => {
     try {
-      if (kind === 'kml') {
-        const count = await exportAllDataAsKml();
-        if (count === 0) Alert.alert('Nothing to Export', 'Import a line or save a place first.');
-      } else if (kind === 'json') {
-        await exportFullBackupJson();
+      if (
+        kind === 'kmz' ||
+        kind === 'kml' ||
+        kind === 'geojson' ||
+        kind === 'gpx' ||
+        kind === 'csv_towers' ||
+        kind === 'json'
+      ) {
+        const count = await runCustomExport({
+          ...DEFAULT_EXPORT_OPTIONS,
+          format: kind,
+          includeEarthReadings: kind === 'json',
+        });
+        if (count === 0) {
+          Alert.alert('Nothing to Export', 'Import a line or save a place first.');
+        }
       } else if (kind === 'lines') {
         const n = await exportLinesCsv();
         if (n === 0) Alert.alert('Empty', 'No lines imported yet.');
@@ -235,6 +259,25 @@ export default function ToolsScreen() {
     } catch (err: any) {
       Alert.alert('Export Error', err?.message || 'Could not share export.');
     }
+  };
+
+  const confirmCleanup = (
+    title: string,
+    message: string,
+    action: () => Promise<void>
+  ) => {
+    Alert.alert(title, message, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Confirm Delete',
+        style: 'destructive',
+        onPress: async () => {
+          await action();
+          await refreshLines();
+          await loadEarth();
+        },
+      },
+    ]);
   };
 
   const tabButton = (key: ToolsTab, label: string, icon: keyof typeof Ionicons.glyphMap) => {
@@ -269,6 +312,8 @@ export default function ToolsScreen() {
   };
 
   const ptwDoneCount = ptwChecks.filter(Boolean).length;
+  const ptwAllChecked = ptwDoneCount === PTW_ITEMS.length;
+  const ptwProgressPct = Math.round((ptwDoneCount / PTW_ITEMS.length) * 100);
 
   return (
     <SafeAreaView
@@ -282,8 +327,27 @@ export default function ToolsScreen() {
             Offline O&M & TLMC field toolkit
           </Text>
         </View>
-        <View style={[styles.freeBadge, { backgroundColor: colors.successSoft }]}>
-          <Text style={[styles.freeBadgeText, { color: colors.success }]}>100% Free</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+          <TouchableOpacity
+            onPress={() => setHelpVisible(true)}
+            style={[
+              styles.freeBadge,
+              {
+                backgroundColor: colors.surface,
+                borderWidth: 1,
+                borderColor: colors.border,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 4,
+              },
+            ]}
+          >
+            <Ionicons name="help-circle-outline" size={15} color={colors.primary} />
+            <Text style={[styles.freeBadgeText, { color: colors.text }]}>Guide</Text>
+          </TouchableOpacity>
+          <View style={[styles.freeBadge, { backgroundColor: colors.successSoft }]}>
+            <Text style={[styles.freeBadgeText, { color: colors.success }]}>100% Free</Text>
+          </View>
         </View>
       </View>
 
@@ -307,196 +371,238 @@ export default function ToolsScreen() {
               { backgroundColor: colors.surface, borderColor: colors.border },
             ]}
           >
-            <Text style={[styles.cardTitle, { color: colors.text }]}>
-              Emergency Tripping Dispatch Generator
-            </Text>
-            <Text style={[styles.cardSub, { color: colors.textMuted }]}>
-              Creates a Control Room / WhatsApp dispatch with nearest tower links
-            </Text>
+            <View style={styles.dispatchHeaderRow}>
+              <View style={[styles.dispatchIconWrap, { backgroundColor: colors.dangerSoft }]}>
+                <Ionicons name="flash" size={20} color={colors.danger} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.cardTitle, { color: colors.text }]}>
+                  Emergency Tripping Dispatch
+                </Text>
+                <Text style={[styles.cardSub, { color: colors.textMuted, marginBottom: 0 }]}>
+                  Fast WhatsApp / Control Room message with nearest tower links
+                </Text>
+              </View>
+            </View>
 
-            <Text style={[styles.label, { color: colors.textMuted }]}>LINE</Text>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.chipRow}
-            >
-              {lines.map((l) => {
-                const active = l.id === selectedLineId;
-                return (
+            {/* 1. Line */}
+            <View style={[styles.stepSection, { borderTopColor: colors.border }]}>
+              <View style={styles.stepHeader}>
+                <View style={[styles.stepBadge, { backgroundColor: colors.primary }]}>
+                  <Text style={[styles.stepBadgeText, { color: colors.primaryText }]}>1</Text>
+                </View>
+                <Text style={[styles.stepTitle, { color: colors.text }]}>Line</Text>
+              </View>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.chipRow}
+              >
+                {lines.map((l) => {
+                  const active = l.id === selectedLineId;
+                  return (
+                    <TouchableOpacity
+                      key={l.id}
+                      onPress={() => setSelectedLineId(l.id)}
+                      style={[
+                        styles.chip,
+                        {
+                          backgroundColor: active ? `${l.color}22` : colors.bg,
+                          borderColor: active ? l.color : colors.border,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[styles.chipText, { color: active ? l.color : colors.text }]}
+                        numberOfLines={1}
+                      >
+                        {l.voltageLabel} · {l.name}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            </View>
+
+            {/* 2. Fault & Phase */}
+            <View style={[styles.stepSection, { borderTopColor: colors.border }]}>
+              <View style={styles.stepHeader}>
+                <View style={[styles.stepBadge, { backgroundColor: colors.danger }]}>
+                  <Text style={[styles.stepBadgeText, { color: '#FFFFFF' }]}>2</Text>
+                </View>
+                <Text style={[styles.stepTitle, { color: colors.text }]}>Fault & Phase</Text>
+              </View>
+              <Text style={[styles.subLabel, { color: colors.textMuted }]}>FAULT TYPE</Text>
+              <View style={styles.chipWrap}>
+                {FAULT_TYPES.map((ft) => (
                   <TouchableOpacity
-                    key={l.id}
-                    onPress={() => setSelectedLineId(l.id)}
+                    key={ft}
+                    onPress={() => setFaultType(ft)}
                     style={[
                       styles.chip,
                       {
-                        backgroundColor: active ? `${l.color}22` : colors.bg,
-                        borderColor: active ? l.color : colors.border,
+                        backgroundColor: faultType === ft ? colors.danger : colors.bg,
+                        borderColor: faultType === ft ? colors.danger : colors.border,
                       },
                     ]}
                   >
                     <Text
-                      style={[styles.chipText, { color: active ? l.color : colors.text }]}
-                      numberOfLines={1}
+                      style={[
+                        styles.chipText,
+                        { color: faultType === ft ? '#FFFFFF' : colors.text },
+                      ]}
                     >
-                      {l.voltageLabel} · {l.name}
+                      {ft}
                     </Text>
                   </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
+                ))}
+              </View>
 
-            <Text style={[styles.label, { color: colors.textMuted }]}>FAULT TYPE</Text>
-            <View style={styles.chipWrap}>
-              {FAULT_TYPES.map((ft) => (
-                <TouchableOpacity
-                  key={ft}
-                  onPress={() => setFaultType(ft)}
-                  style={[
-                    styles.chip,
-                    {
-                      backgroundColor: faultType === ft ? colors.danger : colors.bg,
-                      borderColor: faultType === ft ? colors.danger : colors.border,
-                    },
-                  ]}
-                >
-                  <Text
+              <Text style={[styles.subLabel, { color: colors.textMuted, marginTop: 10 }]}>
+                PHASE
+              </Text>
+              <View style={styles.chipWrap}>
+                {PHASES.map((ph) => (
+                  <TouchableOpacity
+                    key={ph}
+                    onPress={() => setPhase(ph)}
                     style={[
-                      styles.chipText,
-                      { color: faultType === ft ? '#FFFFFF' : colors.text },
+                      styles.chip,
+                      {
+                        backgroundColor: phase === ph ? colors.primary : colors.bg,
+                        borderColor: phase === ph ? colors.primary : colors.border,
+                      },
                     ]}
                   >
-                    {ft}
-                  </Text>
-                </TouchableOpacity>
-              ))}
+                    <Text
+                      style={[
+                        styles.chipText,
+                        { color: phase === ph ? colors.primaryText : colors.text },
+                      ]}
+                    >
+                      {ph}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
             </View>
 
-            <Text style={[styles.label, { color: colors.textMuted }]}>PHASE</Text>
-            <View style={styles.chipWrap}>
-              {PHASES.map((ph) => (
-                <TouchableOpacity
-                  key={ph}
-                  onPress={() => setPhase(ph)}
+            {/* 3. Distance (km) */}
+            <View style={[styles.stepSection, { borderTopColor: colors.border }]}>
+              <View style={styles.stepHeader}>
+                <View style={[styles.stepBadge, { backgroundColor: colors.primary }]}>
+                  <Text style={[styles.stepBadgeText, { color: colors.primaryText }]}>3</Text>
+                </View>
+                <Text style={[styles.stepTitle, { color: colors.text }]}>Distance (km)</Text>
+              </View>
+              <View style={styles.rowGap}>
+                <View
                   style={[
-                    styles.chip,
-                    {
-                      backgroundColor: phase === ph ? colors.primary : colors.bg,
-                      borderColor: phase === ph ? colors.primary : colors.border,
-                    },
+                    styles.distanceInputWrap,
+                    { backgroundColor: colors.bg, borderColor: colors.border },
                   ]}
                 >
-                  <Text
+                  <TextInput
+                    value={faultDistKm}
+                    onChangeText={setFaultDistKm}
+                    placeholder="e.g. 2.45"
+                    placeholderTextColor={colors.textMuted}
+                    keyboardType="decimal-pad"
+                    style={[styles.distanceInput, { color: colors.text }]}
+                  />
+                  <View style={[styles.unitTag, { backgroundColor: colors.surfaceAlt }]}>
+                    <Text style={[styles.unitTagText, { color: colors.textSecondary }]}>km</Text>
+                  </View>
+                </View>
+                {(['A', 'B'] as const).map((end) => (
+                  <TouchableOpacity
+                    key={end}
+                    onPress={() => setRefEnd(end)}
                     style={[
-                      styles.chipText,
-                      { color: phase === ph ? colors.primaryText : colors.text },
+                      styles.endPill,
+                      {
+                        backgroundColor: refEnd === end ? colors.primary : colors.bg,
+                        borderColor: refEnd === end ? colors.primary : colors.border,
+                      },
                     ]}
                   >
-                    {ph}
-                  </Text>
-                </TouchableOpacity>
-              ))}
+                    <Text
+                      style={[
+                        styles.endPillText,
+                        { color: refEnd === end ? colors.primaryText : colors.text },
+                      ]}
+                    >
+                      End-{end}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
             </View>
 
-            <Text style={[styles.label, { color: colors.textMuted }]}>
-              TWFL DISTANCE (km) & REFERENCE END
-            </Text>
-            <View style={styles.rowGap}>
+            {/* 4. Weather & Crew */}
+            <View style={[styles.stepSection, { borderTopColor: colors.border }]}>
+              <View style={styles.stepHeader}>
+                <View style={[styles.stepBadge, { backgroundColor: colors.primary }]}>
+                  <Text style={[styles.stepBadgeText, { color: colors.primaryText }]}>4</Text>
+                </View>
+                <Text style={[styles.stepTitle, { color: colors.text }]}>Weather & Crew</Text>
+              </View>
+              <View style={styles.chipWrap}>
+                {WEATHERS.map((w) => (
+                  <TouchableOpacity
+                    key={w}
+                    onPress={() => setWeather(w)}
+                    style={[
+                      styles.chip,
+                      {
+                        backgroundColor: weather === w ? colors.primary : colors.bg,
+                        borderColor: weather === w ? colors.primary : colors.border,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.chipText,
+                        { color: weather === w ? colors.primaryText : colors.text },
+                      ]}
+                    >
+                      {w}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
               <TextInput
-                value={faultDistKm}
-                onChangeText={setFaultDistKm}
-                placeholder="e.g. 2.45"
+                value={crewName}
+                onChangeText={setCrewName}
+                placeholder="Patrol team / Technician name (optional)"
                 placeholderTextColor={colors.textMuted}
-                keyboardType="decimal-pad"
                 style={[
                   styles.input,
                   {
-                    flex: 1,
                     backgroundColor: colors.bg,
                     borderColor: colors.border,
                     color: colors.text,
+                    marginTop: 10,
                   },
                 ]}
               />
-              {(['A', 'B'] as const).map((end) => (
-                <TouchableOpacity
-                  key={end}
-                  onPress={() => setRefEnd(end)}
-                  style={[
-                    styles.endPill,
-                    {
-                      backgroundColor: refEnd === end ? colors.primary : colors.bg,
-                      borderColor: refEnd === end ? colors.primary : colors.border,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.endPillText,
-                      { color: refEnd === end ? colors.primaryText : colors.text },
-                    ]}
-                  >
-                    End-{end}
-                  </Text>
-                </TouchableOpacity>
-              ))}
+              <TextInput
+                value={tripRemark}
+                onChangeText={setTripRemark}
+                placeholder="Observation / relay note (optional)"
+                placeholderTextColor={colors.textMuted}
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: colors.bg,
+                    borderColor: colors.border,
+                    color: colors.text,
+                    marginTop: 8,
+                  },
+                ]}
+              />
             </View>
-
-            <Text style={[styles.label, { color: colors.textMuted }]}>WEATHER</Text>
-            <View style={styles.chipWrap}>
-              {WEATHERS.map((w) => (
-                <TouchableOpacity
-                  key={w}
-                  onPress={() => setWeather(w)}
-                  style={[
-                    styles.chip,
-                    {
-                      backgroundColor: weather === w ? colors.primary : colors.bg,
-                      borderColor: weather === w ? colors.primary : colors.border,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.chipText,
-                      { color: weather === w ? colors.primaryText : colors.text },
-                    ]}
-                  >
-                    {w}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            <TextInput
-              value={crewName}
-              onChangeText={setCrewName}
-              placeholder="Patrol team / Technician name (optional)"
-              placeholderTextColor={colors.textMuted}
-              style={[
-                styles.input,
-                {
-                  backgroundColor: colors.bg,
-                  borderColor: colors.border,
-                  color: colors.text,
-                  marginTop: 8,
-                },
-              ]}
-            />
-            <TextInput
-              value={tripRemark}
-              onChangeText={setTripRemark}
-              placeholder="Observation / relay note (optional)"
-              placeholderTextColor={colors.textMuted}
-              style={[
-                styles.input,
-                {
-                  backgroundColor: colors.bg,
-                  borderColor: colors.border,
-                  color: colors.text,
-                  marginTop: 8,
-                },
-              ]}
-            />
 
             <TouchableOpacity
               onPress={() => handleGenerateTripDispatch(true)}
@@ -517,17 +623,69 @@ export default function ToolsScreen() {
               ]}
             >
               <View style={styles.rowBetween}>
-                <View>
+                <View style={{ flex: 1, paddingRight: 10 }}>
                   <Text style={[styles.cardTitle, { color: colors.text }]}>
                     PTW / Line Clear Safety Checklist
                   </Text>
-                  <Text style={[styles.cardSub, { color: colors.textMuted }]}>
-                    {ptwDoneCount} / {PTW_ITEMS.length} checked · Saved offline
+                  <Text style={[styles.cardSub, { color: colors.textMuted, marginBottom: 0 }]}>
+                    Saved offline automatically
                   </Text>
                 </View>
-                <TouchableOpacity onPress={resetPtw}>
+                <TouchableOpacity
+                  onPress={resetPtw}
+                  style={[
+                    styles.resetBtn,
+                    { backgroundColor: colors.dangerSoft, borderColor: colors.danger },
+                  ]}
+                >
+                  <Ionicons name="refresh-outline" size={14} color={colors.danger} />
                   <Text style={[styles.resetText, { color: colors.danger }]}>Reset</Text>
                 </TouchableOpacity>
+              </View>
+
+              {/* Visual PTW Progress Bar */}
+              <View
+                style={[
+                  styles.ptwProgressCard,
+                  {
+                    backgroundColor: ptwAllChecked ? colors.successSoft : colors.bg,
+                    borderColor: ptwAllChecked ? '#059669' : colors.border,
+                  },
+                ]}
+              >
+                <View style={styles.ptwProgressTop}>
+                  <Text style={[styles.ptwProgressCount, { color: colors.text }]}>
+                    {ptwDoneCount} / {PTW_ITEMS.length} checked
+                  </Text>
+                  {ptwAllChecked ? (
+                    <View style={styles.allCheckedBadge}>
+                      <Ionicons name="checkmark-circle" size={13} color="#FFFFFF" />
+                      <Text style={styles.allCheckedText}>ALL CHECKED</Text>
+                    </View>
+                  ) : (
+                    <View style={[styles.pctBadge, { backgroundColor: colors.surfaceAlt }]}>
+                      <Text style={[styles.pctBadgeText, { color: colors.textSecondary }]}>
+                        {ptwProgressPct}%
+                      </Text>
+                    </View>
+                  )}
+                </View>
+                <View
+                  style={[
+                    styles.progressTrack,
+                    { backgroundColor: colors.isDark ? '#1E293B' : '#E2E8F0' },
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.progressFill,
+                      {
+                        width: `${ptwProgressPct}%`,
+                        backgroundColor: '#059669',
+                      },
+                    ]}
+                  />
+                </View>
               </View>
 
               <TextInput
@@ -541,7 +699,7 @@ export default function ToolsScreen() {
                     backgroundColor: colors.bg,
                     borderColor: colors.border,
                     color: colors.text,
-                    marginBottom: 10,
+                    marginBottom: 12,
                   },
                 ]}
               />
@@ -551,31 +709,69 @@ export default function ToolsScreen() {
                 return (
                   <TouchableOpacity
                     key={item}
+                    activeOpacity={0.75}
                     onPress={() => togglePtw(i)}
                     style={[
                       styles.checkRow,
                       {
                         backgroundColor: checked ? colors.successSoft : colors.bg,
-                        borderColor: checked ? colors.success : colors.border,
+                        borderColor: checked ? '#059669' : colors.border,
                       },
                     ]}
                   >
-                    <Ionicons
-                      name={checked ? 'checkbox' : 'square-outline'}
-                      size={22}
-                      color={checked ? colors.success : colors.textMuted}
-                    />
-                    <Text style={[styles.checkText, { color: colors.text }]}>{item}</Text>
+                    <View
+                      style={[
+                        styles.checkBoxIcon,
+                        {
+                          backgroundColor: checked ? '#059669' : 'transparent',
+                          borderColor: checked ? '#059669' : colors.textMuted,
+                        },
+                      ]}
+                    >
+                      {checked ? (
+                        <Ionicons name="checkmark" size={17} color="#FFFFFF" />
+                      ) : (
+                        <Text style={[styles.checkIndexText, { color: colors.textMuted }]}>
+                          {i + 1}
+                        </Text>
+                      )}
+                    </View>
+                    <Text
+                      style={[
+                        styles.checkText,
+                        {
+                          color: colors.text,
+                          opacity: checked ? 0.92 : 1,
+                        },
+                      ]}
+                    >
+                      {item}
+                    </Text>
                   </TouchableOpacity>
                 );
               })}
 
               <TouchableOpacity
                 onPress={sharePtwSummary}
-                style={[styles.ctaBtn, { backgroundColor: colors.primary, marginTop: 10 }]}
+                style={[
+                  styles.ctaBtn,
+                  {
+                    backgroundColor: ptwAllChecked ? '#059669' : colors.primary,
+                    marginTop: 12,
+                  },
+                ]}
               >
-                <Ionicons name="share-outline" size={18} color={colors.primaryText} />
-                <Text style={[styles.ctaText, { color: colors.primaryText }]}>
+                <Ionicons
+                  name="share-outline"
+                  size={18}
+                  color={ptwAllChecked ? '#FFFFFF' : colors.primaryText}
+                />
+                <Text
+                  style={[
+                    styles.ctaText,
+                    { color: ptwAllChecked ? '#FFFFFF' : colors.primaryText },
+                  ]}
+                >
                   Share Checklist Summary
                 </Text>
               </TouchableOpacity>
@@ -622,85 +818,289 @@ export default function ToolsScreen() {
         )}
 
         {tab === 'export' && (
-          <View
-            style={[
-              styles.card,
-              { backgroundColor: colors.surface, borderColor: colors.border },
-            ]}
-          >
-            <Text style={[styles.cardTitle, { color: colors.text }]}>
-              Export Every File Type (Offline)
-            </Text>
-            <Text style={[styles.cardSub, { color: colors.textMuted }]}>
-              Share cleanly as Google Earth KML, Excel CSV, or full JSON backup — zero cloud
-              servers involved
-            </Text>
-
-            {[
-              {
-                key: 'kml' as const,
-                title: 'Export All Lines & Places (.KML)',
-                sub: 'Opens directly in Google Earth, QGIS, or another GridTrace phone',
-                icon: 'globe-outline' as const,
-                tint: '#059669',
-              },
-              {
-                key: 'json' as const,
-                title: 'Full Offline Backup (.JSON)',
-                sub: 'All lines, towers, patrol logs, saved places & earth Ω readings',
-                icon: 'archive-outline' as const,
-                tint: '#7C3AED',
-              },
-              {
-                key: 'patrol' as const,
-                title: 'Export Patrol Logs (.CSV / Excel)',
-                sub: 'All status tags, timestamps, coordinates & field remarks',
-                icon: 'clipboard-outline' as const,
-                tint: '#0284C7',
-              },
-              {
-                key: 'lines' as const,
-                title: 'Export Line Directory (.CSV / Excel)',
-                sub: `${lines.length} imported lines with voltage, length & tower counts`,
-                icon: 'git-branch-outline' as const,
-                tint: '#2563EB',
-              },
-              {
-                key: 'places' as const,
-                title: 'Export My Places (.CSV / Excel)',
-                sub: 'Saved approach roads, gates, material yards & fault spots',
-                icon: 'bookmarks-outline' as const,
-                tint: '#D97706',
-              },
-              {
-                key: 'earth' as const,
-                title: 'Export Earth Resistance Log (.CSV)',
-                sub: `${earthReadings.length} saved tower footing resistance (Ω) readings`,
-                icon: 'analytics-outline' as const,
-                tint: '#DC2626',
-              },
-            ].map((item) => (
-              <TouchableOpacity
-                key={item.key}
-                onPress={() => exportAny(item.key)}
-                style={[
-                  styles.exportRow,
-                  { backgroundColor: colors.bg, borderColor: colors.border },
-                ]}
-              >
-                <View style={[styles.expIcon, { backgroundColor: `${item.tint}22` }]}>
-                  <Ionicons name={item.icon} size={21} color={item.tint} />
+          <>
+            <TouchableOpacity
+              activeOpacity={0.88}
+              onPress={() => {
+                setExportInitialFormat('kmz');
+                setExportModalVisible(true);
+              }}
+              style={[styles.card, styles.exportHeroCard]}
+            >
+              <View style={styles.exportHeroTop}>
+                <View style={styles.exportHeroIcon}>
+                  <Ionicons name="options" size={24} color="#FFFFFF" />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={[styles.expTitle, { color: colors.text }]}>{item.title}</Text>
-                  <Text style={[styles.expSub, { color: colors.textMuted }]}>{item.sub}</Text>
+                  <Text style={styles.exportHeroTitle}>Custom Export Builder</Text>
+                  <Text style={styles.exportHeroSub}>
+                    Pick exact lines, fields, label style & output format
+                  </Text>
                 </View>
-                <Ionicons name="share-outline" size={19} color={item.tint} />
-              </TouchableOpacity>
-            ))}
-          </View>
+                <View style={styles.exportHeroChevron}>
+                  <Ionicons name="chevron-forward" size={20} color="#FFFFFF" />
+                </View>
+              </View>
+              <View style={styles.exportHeroExtRow}>
+                {['.KMZ', '.KML', '.GEOJSON', '.GPX', '.CSV'].map((ext) => (
+                  <View key={ext} style={styles.exportHeroPill}>
+                    <Text style={styles.exportHeroPillText}>{ext}</Text>
+                  </View>
+                ))}
+              </View>
+            </TouchableOpacity>
+
+            <View
+              style={[
+                styles.card,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+            >
+              <Text style={[styles.cardTitle, { color: colors.text }]}>
+                Quick Export — Google & GIS Formats
+              </Text>
+              <Text style={[styles.cardSub, { color: colors.textMuted }]}>
+                Every extension opens directly in Google Earth, Google My Maps, Sheets, QGIS or GPS apps
+              </Text>
+
+              {[
+                {
+                  key: 'kmz' as const,
+                  ext: '.KMZ',
+                  subTag: 'EARTH',
+                  title: 'Google Earth Compressed',
+                  sub: 'Best & smallest · Google Earth Mobile/Pro, My Maps, QGIS',
+                  tint: '#059669',
+                },
+                {
+                  key: 'kml' as const,
+                  ext: '.KML',
+                  subTag: 'XML',
+                  title: 'Google Earth Standard',
+                  sub: 'Styled XML + HTML tables · Google Earth, My Maps, QGIS, ArcGIS',
+                  tint: '#0284C7',
+                },
+                {
+                  key: 'geojson' as const,
+                  ext: '.GEOJSON',
+                  subTag: 'WEB GIS',
+                  title: 'GeoJSON Feature Collection',
+                  sub: 'Google Earth Web, Google Maps Platform, geojson.io, QGIS',
+                  tint: '#7C3AED',
+                },
+                {
+                  key: 'gpx' as const,
+                  ext: '.GPX',
+                  subTag: 'GPS',
+                  title: 'GPS Exchange Format',
+                  sub: 'Waypoints & tracks · Google Earth Pro, Garmin, OsmAnd, Locus',
+                  tint: '#D97706',
+                },
+                {
+                  key: 'csv_towers' as const,
+                  ext: '.CSV',
+                  subTag: 'TOWERS',
+                  title: 'All Towers Spreadsheet',
+                  sub: 'Direct import into Google My Maps, Google Sheets & Excel',
+                  tint: '#2563EB',
+                },
+                {
+                  key: 'json' as const,
+                  ext: '.JSON',
+                  subTag: 'BACKUP',
+                  title: 'Full Offline Backup',
+                  sub: 'All lines, towers, patrol logs, saved places & earth Ω readings',
+                  tint: '#475569',
+                },
+                {
+                  key: 'patrol' as const,
+                  ext: '.CSV',
+                  subTag: 'PATROL',
+                  title: 'Patrol Logs Sheet',
+                  sub: 'All status tags, timestamps, coordinates & remarks',
+                  tint: '#0891B2',
+                },
+                {
+                  key: 'lines' as const,
+                  ext: '.CSV',
+                  subTag: 'LINES',
+                  title: 'Line Directory Sheet',
+                  sub: `${lines.length} imported lines with voltage, length & tower counts`,
+                  tint: '#3B82F6',
+                },
+                {
+                  key: 'places' as const,
+                  ext: '.CSV',
+                  subTag: 'PLACES',
+                  title: 'My Saved Places Sheet',
+                  sub: 'Approach roads, gates, material yards & fault spots',
+                  tint: '#F59E0B',
+                },
+                {
+                  key: 'earth' as const,
+                  ext: '.CSV',
+                  subTag: 'OHM Ω',
+                  title: 'Earth Resistance Log',
+                  sub: `${earthReadings.length} saved tower footing resistance (Ω) readings`,
+                  tint: '#DC2626',
+                },
+              ].map((item) => (
+                <TouchableOpacity
+                  key={item.key}
+                  onPress={() => exportAny(item.key)}
+                  style={[
+                    styles.exportRow,
+                    { backgroundColor: colors.bg, borderColor: colors.border },
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.extBadge,
+                      {
+                        backgroundColor: colors.isDark ? `${item.tint}2E` : `${item.tint}18`,
+                        borderColor: `${item.tint}55`,
+                      },
+                    ]}
+                  >
+                    <Text
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.7}
+                      style={[styles.extBadgeText, { color: item.tint }]}
+                    >
+                      {item.ext}
+                    </Text>
+                    <Text style={[styles.extBadgeSub, { color: item.tint }]}>{item.subTag}</Text>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.expTitle, { color: colors.text }]}>{item.title}</Text>
+                    <Text style={[styles.expSub, { color: colors.textMuted }]}>{item.sub}</Text>
+                  </View>
+                  <Ionicons name="share-outline" size={19} color={item.tint} />
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <View
+              style={[
+                styles.card,
+                styles.cleanupCard,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.danger,
+                },
+              ]}
+            >
+              <View
+                style={[
+                  styles.cleanupBanner,
+                  { backgroundColor: colors.dangerSoft, borderColor: `${colors.danger}44` },
+                ]}
+              >
+                <Ionicons name="warning-outline" size={20} color={colors.danger} />
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.cardTitle, { color: colors.danger }]}>
+                    Data Cleanup & Bulk Remove
+                  </Text>
+                  <Text style={[styles.cleanupSub, { color: colors.danger }]}>
+                    Irreversible actions — asks for confirmation before deleting
+                  </Text>
+                </View>
+              </View>
+              {[
+                {
+                  label: 'Remove Only Sample/Demo Lines',
+                  icon: 'flask-outline' as const,
+                  onPress: () =>
+                    confirmCleanup(
+                      'Remove Sample Lines?',
+                      'Deletes only built-in sample lines. Your real lines stay safe.',
+                      async () => {
+                        await deleteSampleLines();
+                      }
+                    ),
+                },
+                {
+                  label: 'Clear All Patrol Logs',
+                  icon: 'clipboard-outline' as const,
+                  onPress: () =>
+                    confirmCleanup(
+                      'Clear All Patrol Logs?',
+                      'Permanently delete every saved patrol inspection record?',
+                      async () => {
+                        await deletePatrolLogsByStatus('ALL');
+                      }
+                    ),
+                },
+                {
+                  label: 'Clear All Saved Places',
+                  icon: 'bookmark-outline' as const,
+                  onPress: () =>
+                    confirmCleanup(
+                      'Clear All Saved Places?',
+                      'Permanently delete all bookmarked gates, roads & fault spots?',
+                      async () => {
+                        await clearAllSavedPlaces();
+                      }
+                    ),
+                },
+                {
+                  label: 'Clear All Earth Resistance Readings',
+                  icon: 'analytics-outline' as const,
+                  onPress: () =>
+                    confirmCleanup(
+                      'Clear Earth Readings?',
+                      'Permanently delete all saved Ω footing resistance readings?',
+                      async () => {
+                        await clearAllEarthReadings();
+                      }
+                    ),
+                },
+                {
+                  label: 'Reset Entire App Data (Fresh Start)',
+                  icon: 'trash-outline' as const,
+                  onPress: () =>
+                    confirmCleanup(
+                      'Reset ALL Local Data?',
+                      'This wipes ALL lines, towers, patrol logs, saved places & earth readings. Export a .JSON backup first!',
+                      async () => {
+                        await clearAllAppData();
+                      }
+                    ),
+                },
+              ].map((row) => (
+                <TouchableOpacity
+                  key={row.label}
+                  onPress={row.onPress}
+                  style={[
+                    styles.cleanupRow,
+                    { backgroundColor: colors.dangerSoft, borderColor: `${colors.danger}66` },
+                  ]}
+                >
+                  <Ionicons name={row.icon} size={18} color={colors.danger} />
+                  <Text style={[styles.expTitle, { color: colors.danger, flex: 1 }]}>
+                    {row.label}
+                  </Text>
+                  <Ionicons name="chevron-forward" size={16} color={colors.danger} />
+                </TouchableOpacity>
+              ))}
+            </View>
+          </>
         )}
       </ScrollView>
+
+      <ExportModal
+        visible={exportModalVisible}
+        onClose={() => setExportModalVisible(false)}
+        lines={lines}
+        initialFormat={exportInitialFormat}
+      />
+
+      <HelpGuideModal
+        visible={helpVisible}
+        onClose={() => setHelpVisible(false)}
+        initialTab={tab === 'export' ? 'export' : 'map'}
+      />
     </SafeAreaView>
   );
 }
@@ -761,7 +1161,7 @@ const styles = StyleSheet.create({
   },
   body: {
     paddingHorizontal: 16,
-    paddingBottom: 26,
+    paddingBottom: 28,
   },
   card: {
     borderRadius: 14,
@@ -778,11 +1178,51 @@ const styles = StyleSheet.create({
     marginTop: 2,
     marginBottom: 10,
   },
-  label: {
-    fontSize: 11,
+  dispatchHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 12,
+  },
+  dispatchIconWrap: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepSection: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: 12,
+    marginBottom: 12,
+  },
+  stepHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 9,
+  },
+  stepBadge: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepBadgeText: {
+    fontSize: 12.5,
+    fontWeight: '900',
+    fontVariant: ['tabular-nums'],
+  },
+  stepTitle: {
+    fontSize: 14,
+    fontWeight: '900',
+    letterSpacing: 0.2,
+  },
+  subLabel: {
+    fontSize: 10.5,
     fontWeight: '800',
     letterSpacing: 0.6,
-    marginTop: 10,
     marginBottom: 6,
   },
   chipRow: {
@@ -792,14 +1232,14 @@ const styles = StyleSheet.create({
   chipWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 6,
+    gap: 7,
   },
   chip: {
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 14,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    borderRadius: 16,
     borderWidth: 1,
-    maxWidth: 230,
+    maxWidth: 235,
   },
   chipText: {
     fontSize: 12,
@@ -807,29 +1247,116 @@ const styles = StyleSheet.create({
   },
   rowGap: {
     flexDirection: 'row',
-    gap: 7,
+    gap: 8,
     alignItems: 'center',
   },
   rowBetween: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     justifyContent: 'space-between',
-    marginBottom: 6,
+    marginBottom: 10,
+  },
+  resetBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
+    borderWidth: 1,
   },
   resetText: {
-    fontSize: 13,
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  ptwProgressCard: {
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 11,
+    marginBottom: 12,
+  },
+  ptwProgressTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  ptwProgressCount: {
+    fontSize: 13.5,
+    fontWeight: '900',
+    fontVariant: ['tabular-nums'],
+  },
+  allCheckedBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#059669',
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  allCheckedText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '900',
+    letterSpacing: 0.4,
+  },
+  pctBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 10,
+  },
+  pctBadgeText: {
+    fontSize: 11,
+    fontWeight: '800',
+    fontVariant: ['tabular-nums'],
+  },
+  progressTrack: {
+    height: 10,
+    borderRadius: 5,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    borderRadius: 5,
+  },
+  distanceInputWrap: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingLeft: 12,
+    paddingRight: 7,
+    height: 44,
+    gap: 6,
+  },
+  distanceInput: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: '800',
+    fontVariant: ['tabular-nums'],
+    paddingVertical: 0,
+  },
+  unitTag: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 7,
+  },
+  unitTagText: {
+    fontSize: 11.5,
     fontWeight: '800',
   },
   input: {
     borderWidth: 1,
     borderRadius: 10,
     paddingHorizontal: 12,
-    height: 42,
+    height: 44,
     fontSize: 14,
     fontWeight: '600',
   },
   endPill: {
-    height: 42,
+    height: 44,
     paddingHorizontal: 14,
     borderRadius: 10,
     borderWidth: 1,
@@ -845,8 +1372,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    height: 48,
-    borderRadius: 12,
+    height: 50,
+    borderRadius: 13,
   },
   ctaText: {
     color: '#FFFFFF',
@@ -856,17 +1383,32 @@ const styles = StyleSheet.create({
   checkRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    borderRadius: 10,
+    gap: 12,
+    borderRadius: 12,
     borderWidth: 1,
-    padding: 10,
-    marginBottom: 7,
+    minHeight: 54,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    marginBottom: 8,
+  },
+  checkBoxIcon: {
+    width: 26,
+    height: 26,
+    borderRadius: 8,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkIndexText: {
+    fontSize: 12,
+    fontWeight: '800',
+    fontVariant: ['tabular-nums'],
   },
   checkText: {
     flex: 1,
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '600',
-    lineHeight: 18,
+    lineHeight: 19,
   },
   noteBox: {
     borderRadius: 10,
@@ -888,21 +1430,92 @@ const styles = StyleSheet.create({
     marginTop: 10,
     fontStyle: 'italic',
   },
+  exportHeroCard: {
+    backgroundColor: '#059669',
+    borderColor: '#34D399',
+    padding: 15,
+  },
+  exportHeroTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  exportHeroIcon: {
+    width: 46,
+    height: 46,
+    borderRadius: 13,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  exportHeroTitle: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '900',
+  },
+  exportHeroSub: {
+    color: 'rgba(255,255,255,0.9)',
+    fontSize: 12,
+    marginTop: 2,
+  },
+  exportHeroChevron: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  exportHeroExtRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 12,
+  },
+  exportHeroPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 7,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.3)',
+  },
+  exportHeroPillText: {
+    color: '#FFFFFF',
+    fontSize: 10.5,
+    fontWeight: '900',
+    letterSpacing: 0.4,
+  },
   exportRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 11,
+    gap: 12,
     borderRadius: 12,
     borderWidth: 1,
-    padding: 12,
+    padding: 11,
     marginTop: 8,
   },
-  expIcon: {
-    width: 40,
-    height: 40,
+  extBadge: {
+    width: 68,
+    minHeight: 46,
     borderRadius: 10,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    paddingHorizontal: 4,
+    paddingVertical: 5,
+  },
+  extBadgeText: {
+    fontSize: 12,
+    fontWeight: '900',
+    letterSpacing: 0.3,
+  },
+  extBadgeSub: {
+    fontSize: 8.5,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+    marginTop: 1,
+    opacity: 0.85,
   },
   expTitle: {
     fontSize: 14,
@@ -911,5 +1524,35 @@ const styles = StyleSheet.create({
   expSub: {
     fontSize: 11.5,
     marginTop: 2,
+    lineHeight: 16,
+  },
+  cleanupCard: {
+    marginTop: 8,
+    borderWidth: 1.5,
+  },
+  cleanupBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    padding: 10,
+    marginBottom: 4,
+  },
+  cleanupSub: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    marginTop: 1,
+    opacity: 0.9,
+  },
+  cleanupRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderRadius: 11,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    marginTop: 8,
   },
 });

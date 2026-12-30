@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -23,6 +23,13 @@ interface SearchBarProps {
   visibleLineCount: number;
 }
 
+const QUICK_SEARCH_CHIPS: { label: string; query: string; icon: keyof typeof Ionicons.glyphMap }[] = [
+  { label: 'Loc 1', query: '1', icon: 'location-outline' },
+  { label: '400kV', query: '400kV', icon: 'flash-outline' },
+  { label: '765kV', query: '765kV', icon: 'flash' },
+  { label: 'Substation', query: 'Substation', icon: 'business-outline' },
+];
+
 export function SearchBar({
   onSelectTower,
   onJumpCoord,
@@ -30,11 +37,20 @@ export function SearchBar({
   visibleLineCount,
 }: SearchBarProps) {
   const { colors } = useTheme();
+  const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const blurTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Tower[]>([]);
   const [coordHit, setCoordHit] = useState<LatLng | null>(null);
   const [searching, setSearching] = useState(false);
   const [focused, setFocused] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     const trimmed = query.trim();
@@ -63,9 +79,19 @@ export function SearchBar({
     return () => clearTimeout(timer);
   }, [query]);
 
-  const showDropdown = focused && query.trim().length > 0;
+  const trimmedQuery = query.trim();
+  const showResultsDropdown = focused && trimmedQuery.length > 0;
+  const showTipsDropdown = focused && trimmedQuery.length === 0;
+
+  const cancelPendingBlur = () => {
+    if (blurTimerRef.current) {
+      clearTimeout(blurTimerRef.current);
+      blurTimerRef.current = null;
+    }
+  };
 
   const handleSelectTower = (tower: Tower) => {
+    cancelPendingBlur();
     Keyboard.dismiss();
     setFocused(false);
     setQuery(tower.locNo ? `Loc ${tower.locNo}` : tower.name);
@@ -74,9 +100,17 @@ export function SearchBar({
 
   const handleSelectCoord = () => {
     if (!coordHit) return;
+    cancelPendingBlur();
     Keyboard.dismiss();
     setFocused(false);
-    onJumpCoord(coordHit, query.trim());
+    onJumpCoord(coordHit, trimmedQuery);
+  };
+
+  const handleQuickChip = (chipQuery: string) => {
+    cancelPendingBlur();
+    setQuery(chipQuery);
+    setFocused(true);
+    inputRef.current?.focus();
   };
 
   return (
@@ -86,17 +120,35 @@ export function SearchBar({
           styles.bar,
           {
             backgroundColor: colors.surfaceFloating,
-            borderColor: focused ? colors.primary : colors.border,
+            borderColor: focused
+              ? colors.primary
+              : colors.isDark
+                ? 'rgba(148, 163, 184, 0.25)'
+                : colors.border,
           },
         ]}
       >
-        <Ionicons name="search" size={20} color={colors.primary} style={styles.leadIcon} />
+        <View
+          style={[
+            styles.searchBadge,
+            { backgroundColor: focused ? colors.infoSoft : 'transparent' },
+          ]}
+        >
+          <Ionicons name="search" size={18} color={colors.primary} />
+        </View>
         <TextInput
+          ref={inputRef}
           value={query}
           onChangeText={setQuery}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setTimeout(() => setFocused(false), 180)}
-          placeholder="Loc 42/0, AP-12, line, or lat, lng"
+          onFocus={() => {
+            cancelPendingBlur();
+            setFocused(true);
+          }}
+          onBlur={() => {
+            cancelPendingBlur();
+            blurTimerRef.current = setTimeout(() => setFocused(false), 180);
+          }}
+          placeholder="Search Loc No., line, or lat, lng"
           placeholderTextColor={colors.textMuted}
           style={[styles.input, { color: colors.text }]}
           returnKeyType="search"
@@ -109,31 +161,137 @@ export function SearchBar({
         {query.length > 0 && (
           <TouchableOpacity
             onPress={() => {
+              cancelPendingBlur();
               setQuery('');
               setResults([]);
               setCoordHit(null);
+              inputRef.current?.focus();
             }}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             style={styles.iconPad}
+            accessibilityLabel="Clear search"
           >
-            <Ionicons name="close-circle" size={20} color={colors.textMuted} />
+            <Ionicons name="close-circle" size={19} color={colors.textMuted} />
           </TouchableOpacity>
         )}
+        <View
+          style={[
+            styles.divider,
+            {
+              backgroundColor: colors.isDark
+                ? 'rgba(148, 163, 184, 0.2)'
+                : colors.border,
+            },
+          ]}
+        />
         <TouchableOpacity
           onPress={onOpenLayers}
-          style={[styles.layersBtn, { backgroundColor: colors.surfaceAlt }]}
+          activeOpacity={0.78}
+          style={[
+            styles.layersBtn,
+            {
+              backgroundColor:
+                visibleLineCount > 0
+                  ? colors.infoSoft
+                  : colors.surfaceAlt,
+              borderColor:
+                visibleLineCount > 0
+                  ? colors.isDark
+                    ? 'rgba(56, 189, 248, 0.35)'
+                    : 'rgba(2, 132, 199, 0.28)'
+                  : colors.border,
+            },
+          ]}
           accessibilityLabel="Open Layers Sheet"
         >
-          <Ionicons name="layers" size={18} color={colors.text} />
-          <Text style={[styles.layersCount, { color: colors.text }]}>{visibleLineCount}</Text>
+          <Ionicons
+            name="layers"
+            size={16}
+            color={visibleLineCount > 0 ? colors.primary : colors.text}
+          />
+          <Text
+            style={[
+              styles.layersLabel,
+              { color: visibleLineCount > 0 ? colors.primary : colors.text },
+            ]}
+          >
+            Layers
+          </Text>
+          <View
+            style={[
+              styles.countBadge,
+              {
+                backgroundColor:
+                  visibleLineCount > 0 ? colors.primary : colors.textMuted,
+              },
+            ]}
+          >
+            <Text style={[styles.countBadgeText, { color: colors.primaryText }]}>
+              {visibleLineCount}
+            </Text>
+          </View>
         </TouchableOpacity>
       </View>
 
-      {showDropdown && (
+      {showTipsDropdown && (
         <View
           style={[
             styles.dropdown,
-            { backgroundColor: colors.surface, borderColor: colors.border },
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.isDark
+                ? 'rgba(148, 163, 184, 0.24)'
+                : colors.border,
+            },
+          ]}
+        >
+          <View style={styles.tipsBody}>
+            <View style={styles.tipsHeader}>
+              <Ionicons name="sparkles-outline" size={14} color={colors.primary} />
+              <Text style={[styles.tipsTitle, { color: colors.text }]}>
+                Quick Search Tips
+              </Text>
+            </View>
+            <Text style={[styles.tipsHint, { color: colors.textSecondary }]}>
+              Find towers by Loc No. (e.g. 42/0), line name, voltage, or paste{' '}
+              <Text style={[styles.tipsMono, { color: colors.text }]}>lat, lng</Text>{' '}
+              coordinates to jump directly.
+            </Text>
+            <View style={styles.chipsRow}>
+              {QUICK_SEARCH_CHIPS.map((chip) => (
+                <TouchableOpacity
+                  key={chip.label}
+                  onPress={() => handleQuickChip(chip.query)}
+                  activeOpacity={0.75}
+                  style={[
+                    styles.chip,
+                    {
+                      backgroundColor: colors.isDark ? colors.surfaceAlt : colors.bg,
+                      borderColor: colors.border,
+                    },
+                  ]}
+                >
+                  <Ionicons name={chip.icon} size={13} color={colors.primary} />
+                  <Text style={[styles.chipText, { color: colors.text }]}>
+                    {chip.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+        </View>
+      )}
+
+      {showResultsDropdown && (
+        <View
+          style={[
+            styles.dropdown,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.isDark
+                ? 'rgba(148, 163, 184, 0.24)'
+                : colors.border,
+            },
           ]}
         >
           {coordHit && (
@@ -169,10 +327,17 @@ export function SearchBar({
                 >
                   <View
                     style={[
-                      styles.colorDot,
-                      { backgroundColor: item.lineColor || colors.primary },
+                      styles.colorDotWrap,
+                      { backgroundColor: `${item.lineColor || colors.primary}22` },
                     ]}
-                  />
+                  >
+                    <View
+                      style={[
+                        styles.colorDot,
+                        { backgroundColor: item.lineColor || colors.primary },
+                      ]}
+                    />
+                  </View>
                   <View style={styles.rowText}>
                     <View style={styles.titleLine}>
                       <Text style={[styles.rowTitle, { color: colors.text }]} numberOfLines={1}>
@@ -198,13 +363,15 @@ export function SearchBar({
                       {item.lineName || 'EHV Line'}
                     </Text>
                   </View>
+                  <Ionicons name="chevron-forward" size={15} color={colors.textMuted} />
                 </TouchableOpacity>
               )}
             />
           ) : !coordHit && !searching ? (
             <View style={styles.emptyWrap}>
+              <Ionicons name="search-outline" size={20} color={colors.textMuted} />
               <Text style={[styles.emptyText, { color: colors.textMuted }]}>
-                No towers match "{query.trim()}".
+                No towers match "{trimmedQuery}". Try a Loc No., voltage, or lat, lng.
               </Text>
             </View>
           ) : null}
@@ -221,55 +388,127 @@ const styles = StyleSheet.create({
   bar: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 14,
+    borderRadius: 16,
     borderWidth: 1.25,
-    paddingLeft: 12,
+    paddingLeft: 8,
     paddingRight: 6,
-    height: 50,
-    elevation: 5,
+    height: 54,
+    elevation: 6,
     shadowColor: '#000',
     shadowOpacity: 0.22,
-    shadowRadius: 8,
+    shadowRadius: 9,
     shadowOffset: { width: 0, height: 3 },
   },
-  leadIcon: {
-    marginRight: 8,
+  searchBadge: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 4,
   },
   input: {
     flex: 1,
-    fontSize: 15,
+    fontSize: 14.5,
     fontWeight: '600',
     paddingVertical: 8,
   },
   iconPad: {
-    paddingHorizontal: 6,
+    paddingHorizontal: 5,
+  },
+  divider: {
+    width: StyleSheet.hairlineWidth,
+    height: 26,
+    marginHorizontal: 5,
   },
   layersBtn: {
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: 52,
+    height: 40,
+    paddingHorizontal: 8,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  layersLabel: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    letterSpacing: 0.2,
+    marginTop: 1,
+  },
+  countBadge: {
+    position: 'absolute',
+    top: -5,
+    right: -4,
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 4,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  countBadgeText: {
+    fontSize: 10,
+    fontWeight: '900',
+    includeFontPadding: false,
+  },
+  dropdown: {
+    marginTop: 7,
+    borderRadius: 16,
+    borderWidth: 1,
+    overflow: 'hidden',
+    maxHeight: 290,
+    elevation: 8,
+    shadowColor: '#000',
+    shadowOpacity: 0.24,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+  },
+  tipsBody: {
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  tipsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  tipsTitle: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    letterSpacing: 0.15,
+  },
+  tipsHint: {
+    fontSize: 12,
+    lineHeight: 17,
+    marginTop: 4,
+  },
+  tipsMono: {
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
+  chipsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 7,
+    marginTop: 10,
+  },
+  chip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
     paddingHorizontal: 10,
-    height: 36,
-    borderRadius: 10,
-  },
-  layersCount: {
-    fontSize: 13,
-    fontWeight: '800',
-  },
-  dropdown: {
-    marginTop: 6,
-    borderRadius: 14,
+    paddingVertical: 6,
+    borderRadius: 20,
     borderWidth: 1,
-    overflow: 'hidden',
-    maxHeight: 280,
-    elevation: 8,
-    shadowColor: '#000',
-    shadowOpacity: 0.25,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
+  },
+  chipText: {
+    fontSize: 12,
+    fontWeight: '700',
   },
   list: {
-    maxHeight: 230,
+    maxHeight: 236,
   },
   resultRow: {
     flexDirection: 'row',
@@ -279,15 +518,22 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     gap: 10,
   },
+  colorDotWrap: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   colorDot: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
   },
   swatch: {
-    width: 26,
-    height: 26,
-    borderRadius: 8,
+    width: 28,
+    height: 28,
+    borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -300,33 +546,36 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   rowTitle: {
-    fontSize: 15,
+    fontSize: 14.5,
     fontWeight: '700',
     flexShrink: 1,
   },
   miniTag: {
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: '700',
     paddingHorizontal: 6,
-    paddingVertical: 1,
-    borderRadius: 5,
+    paddingVertical: 1.5,
+    borderRadius: 6,
     overflow: 'hidden',
   },
   kmText: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '600',
     marginLeft: 'auto',
+    fontVariant: ['tabular-nums'],
   },
   rowSub: {
-    fontSize: 12.5,
+    fontSize: 12,
     marginTop: 2,
   },
   emptyWrap: {
     padding: 16,
     alignItems: 'center',
+    gap: 6,
   },
   emptyText: {
-    fontSize: 13.5,
+    fontSize: 12.5,
     fontWeight: '500',
+    textAlign: 'center',
   },
 });

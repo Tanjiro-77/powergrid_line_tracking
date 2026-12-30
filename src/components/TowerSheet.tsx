@@ -41,6 +41,15 @@ interface TowerSheetProps {
   onDeleteTower?: (tower: Tower) => void;
 }
 
+const DARK_STATUS_TEXT_COLOR: Record<PatrolStatus, string> = {
+  OK: '#34D399',
+  'Tripping/Flashover': '#F87171',
+  'RoW/Tree': '#FBBF24',
+  Foundation: '#C4B5FD',
+  'Insulator/Hardware': '#FB923C',
+  'Crossing Check': '#38BDF8',
+};
+
 export function TowerSheet({
   tower,
   visible,
@@ -63,12 +72,14 @@ export function TowerSheet({
   const [routeLoading, setRouteLoading] = useState(false);
   const [fetchedElevM, setFetchedElevM] = useState<number | null>(null);
   const [elevLoading, setElevLoading] = useState(false);
+  const [showAllAttrs, setShowAllAttrs] = useState(false);
 
   useEffect(() => {
     if (!tower || !visible) return;
     setRemark('');
     setCopiedKey(null);
     setFetchedElevM(null);
+    setShowAllAttrs(false);
     getTowerPatrolLogs(tower.id, 4)
       .then((logs) => {
         setRecentLogs(logs);
@@ -135,6 +146,54 @@ export function TowerSheet({
     }
   };
 
+  const handleGetElevation = async () => {
+    setElevLoading(true);
+    try {
+      const rl = await fetchFreeElevationM({
+        latitude: tower.latitude,
+        longitude: tower.longitude,
+      });
+      setFetchedElevM(rl);
+    } catch (err: any) {
+      Alert.alert('Elevation Lookup', err?.message || 'Unable to fetch RL offline.');
+    } finally {
+      setElevLoading(false);
+    }
+  };
+
+  const typeExtValue = [tower.towerType?.trim(), tower.extension?.trim()]
+    .filter(Boolean)
+    .join(' / ');
+
+  const kpiItems: { label: string; value: string; icon: keyof typeof Ionicons.glyphMap }[] = [
+    {
+      label: 'Chainage',
+      value: `${tower.cumulativeKm.toFixed(2)} km`,
+      icon: 'analytics-outline',
+    },
+  ];
+  if (tower.spanPrevM !== null && Number.isFinite(tower.spanPrevM)) {
+    kpiItems.push({
+      label: 'Prev Span',
+      value: `${Math.round(tower.spanPrevM)} m`,
+      icon: 'arrow-back-outline',
+    });
+  }
+  if (tower.spanNextM !== null && Number.isFinite(tower.spanNextM)) {
+    kpiItems.push({
+      label: 'Next Span',
+      value: `${Math.round(tower.spanNextM)} m`,
+      icon: 'arrow-forward-outline',
+    });
+  }
+  if (typeExtValue) {
+    kpiItems.push({
+      label: 'Type/Ext',
+      value: typeExtValue,
+      icon: 'construct-outline',
+    });
+  }
+
   const recognizedFields: { label: string; value: string }[] = [
     { label: 'Tower Type', value: tower.towerType },
     { label: 'Extension', value: tower.extension },
@@ -142,7 +201,9 @@ export function TowerSheet({
       label: 'Prev / Next Span',
       value:
         tower.spanPrevM !== null || tower.spanNextM !== null
-          ? `${tower.spanPrevM ?? '—'} m / ${tower.spanNextM ?? '—'} m`
+          ? `${tower.spanPrevM !== null ? Math.round(tower.spanPrevM) : '—'} m / ${
+              tower.spanNextM !== null ? Math.round(tower.spanNextM) : '—'
+            } m`
           : '',
     },
     { label: 'Deviation Angle', value: tower.deviationAngle },
@@ -163,7 +224,7 @@ export function TowerSheet({
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <View style={[styles.backdrop, { backgroundColor: 'rgba(0,0,0,0.28)' }]}>
+      <View style={[styles.backdrop, { backgroundColor: colors.overlay }]}>
         <TouchableOpacity style={styles.dismissArea} onPress={onClose} activeOpacity={1} />
         <SafeAreaView
           edges={['bottom', 'left', 'right']}
@@ -191,15 +252,19 @@ export function TowerSheet({
                       : ''}
                   </Text>
                 </View>
-                <View style={[styles.kmBadge, { backgroundColor: colors.surfaceAlt }]}>
-                  <Text style={[styles.kmBadgeText, { color: colors.text }]}>
-                    {tower.cumulativeKm.toFixed(2)} km
-                  </Text>
-                </View>
                 {tower.category === 'substation' && (
-                  <View style={[styles.kmBadge, { backgroundColor: colors.infoSoft }]}>
-                    <Text style={[styles.kmBadgeText, { color: colors.info }]}>
+                  <View style={[styles.categoryBadge, { backgroundColor: colors.infoSoft }]}>
+                    <Ionicons name="business" size={11} color={colors.info} />
+                    <Text style={[styles.categoryBadgeText, { color: colors.info }]}>
                       Substation
+                    </Text>
+                  </View>
+                )}
+                {tower.category === 'crossing' && (
+                  <View style={[styles.categoryBadge, { backgroundColor: colors.warningSoft }]}>
+                    <Ionicons name="warning" size={11} color={colors.warning} />
+                    <Text style={[styles.categoryBadgeText, { color: colors.warning }]}>
+                      Crossing
                     </Text>
                   </View>
                 )}
@@ -211,16 +276,56 @@ export function TowerSheet({
                 {tower.lineName || 'POWERGRID Line'}
               </Text>
             </View>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-              <Ionicons name="close" size={24} color={colors.text} />
+            <TouchableOpacity
+              onPress={onClose}
+              style={[styles.closeBtn, { backgroundColor: colors.surfaceAlt }]}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityLabel="Close tower sheet"
+            >
+              <Ionicons name="close" size={20} color={colors.text} />
             </TouchableOpacity>
           </View>
+
+          {/* Quick-stats KPI pill strip */}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.kpiStrip}
+            style={styles.kpiScroll}
+          >
+            {kpiItems.map((item) => (
+              <View
+                key={item.label}
+                style={[
+                  styles.kpiPill,
+                  {
+                    backgroundColor: colors.bg,
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
+                <View style={styles.kpiLabelRow}>
+                  <Ionicons name={item.icon} size={11} color={accent} />
+                  <Text style={[styles.kpiLabel, { color: colors.textMuted }]}>
+                    {item.label}
+                  </Text>
+                </View>
+                <Text
+                  style={[styles.kpiValue, { color: colors.text }]}
+                  numberOfLines={1}
+                >
+                  {item.value}
+                </Text>
+              </View>
+            ))}
+          </ScrollView>
 
           {/* Sequential patrolling controls */}
           <View style={[styles.navRow, { borderColor: colors.border }]}>
             <TouchableOpacity
               onPress={() => onNavigateAdjacent('prev')}
               style={[styles.adjBtn, { backgroundColor: colors.bg, borderColor: colors.border }]}
+              activeOpacity={0.75}
             >
               <Ionicons name="chevron-back" size={18} color={colors.primary} />
               <Text style={[styles.adjText, { color: colors.text }]}>Prev Tower</Text>
@@ -236,14 +341,19 @@ export function TowerSheet({
             <TouchableOpacity
               onPress={() => onNavigateAdjacent('next')}
               style={[styles.adjBtn, { backgroundColor: colors.bg, borderColor: colors.border }]}
+              activeOpacity={0.75}
             >
               <Text style={[styles.adjText, { color: colors.text }]}>Next Tower</Text>
               <Ionicons name="chevron-forward" size={18} color={colors.primary} />
             </TouchableOpacity>
           </View>
 
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.body}>
-            {/* Primary CTAs */}
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.body}
+          >
+            {/* Primary CTA */}
             <TouchableOpacity
               onPress={() =>
                 launchGoogleMapsNavigation(
@@ -253,12 +363,14 @@ export function TowerSheet({
                 )
               }
               style={[styles.primaryCta, { backgroundColor: '#059669' }]}
+              activeOpacity={0.85}
             >
               <Ionicons name="navigate" size={20} color="#FFFFFF" />
               <Text style={styles.primaryCtaText}>Navigate in Google Maps</Text>
             </TouchableOpacity>
 
-            <View style={styles.secondaryCtaRow}>
+            {/* 2-line Secondary Action Tiles */}
+            <View style={styles.actionTileRow}>
               <TouchableOpacity
                 onPress={() =>
                   sharePatrolInfo(tower, {
@@ -267,42 +379,43 @@ export function TowerSheet({
                   })
                 }
                 style={[
-                  styles.secCta,
-                  { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+                  styles.actionTile,
+                  { backgroundColor: colors.bg, borderColor: colors.border },
                 ]}
+                activeOpacity={0.75}
               >
-                <Ionicons name="logo-whatsapp" size={18} color="#16A34A" />
-                <Text style={[styles.secCtaText, { color: colors.text }]}>Share Info</Text>
+                <View style={[styles.tileIconWrap, { backgroundColor: 'rgba(22, 163, 74, 0.14)' }]}>
+                  <Ionicons name="logo-whatsapp" size={18} color="#16A34A" />
+                </View>
+                <Text style={[styles.tileTitle, { color: colors.text }]} numberOfLines={1}>
+                  Share Info
+                </Text>
+                <Text style={[styles.tileSub, { color: colors.textMuted }]} numberOfLines={1}>
+                  WhatsApp
+                </Text>
               </TouchableOpacity>
 
               <TouchableOpacity
-                onPress={async () => {
-                  setElevLoading(true);
-                  try {
-                    const rl = await fetchFreeElevationM({
-                      latitude: tower.latitude,
-                      longitude: tower.longitude,
-                    });
-                    setFetchedElevM(rl);
-                  } catch (err: any) {
-                    Alert.alert('Elevation Lookup', err?.message || 'Unable to fetch RL offline.');
-                  } finally {
-                    setElevLoading(false);
-                  }
-                }}
+                onPress={handleGetElevation}
                 disabled={elevLoading}
                 style={[
-                  styles.secCta,
-                  { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+                  styles.actionTile,
+                  { backgroundColor: colors.bg, borderColor: colors.border },
                 ]}
+                activeOpacity={0.75}
               >
-                {elevLoading ? (
-                  <ActivityIndicator size="small" color={colors.warning} />
-                ) : (
-                  <Ionicons name="trending-up" size={18} color={colors.warning} />
-                )}
-                <Text style={[styles.secCtaText, { color: colors.text }]}>
+                <View style={[styles.tileIconWrap, { backgroundColor: colors.warningSoft }]}>
+                  {elevLoading ? (
+                    <ActivityIndicator size="small" color={colors.warning} />
+                  ) : (
+                    <Ionicons name="trending-up" size={18} color={colors.warning} />
+                  )}
+                </View>
+                <Text style={[styles.tileTitle, { color: colors.text }]} numberOfLines={1}>
                   {fetchedElevM !== null ? `${Math.round(fetchedElevM)} m` : 'Get RL'}
+                </Text>
+                <Text style={[styles.tileSub, { color: colors.textMuted }]} numberOfLines={1}>
+                  {fetchedElevM !== null ? 'MSL (DEM)' : 'Elevation'}
                 </Text>
               </TouchableOpacity>
 
@@ -311,24 +424,39 @@ export function TowerSheet({
                   onPress={handleRouteToggle}
                   disabled={routeLoading}
                   style={[
-                    styles.secCta,
+                    styles.actionTile,
                     {
-                      backgroundColor: hasActiveRoute ? colors.infoSoft : colors.surfaceAlt,
+                      backgroundColor: hasActiveRoute ? colors.infoSoft : colors.bg,
                       borderColor: hasActiveRoute ? colors.primary : colors.border,
                     },
                   ]}
+                  activeOpacity={0.75}
                 >
-                  {routeLoading ? (
-                    <ActivityIndicator size="small" color={colors.primary} />
-                  ) : (
-                    <Ionicons
-                      name={hasActiveRoute ? 'close-circle' : 'car'}
-                      size={18}
-                      color={colors.primary}
-                    />
-                  )}
-                  <Text style={[styles.secCtaText, { color: colors.text }]}>
+                  <View
+                    style={[
+                      styles.tileIconWrap,
+                      {
+                        backgroundColor: hasActiveRoute
+                          ? `${colors.primary}26`
+                          : colors.infoSoft,
+                      },
+                    ]}
+                  >
+                    {routeLoading ? (
+                      <ActivityIndicator size="small" color={colors.primary} />
+                    ) : (
+                      <Ionicons
+                        name={hasActiveRoute ? 'close-circle' : 'car'}
+                        size={18}
+                        color={colors.primary}
+                      />
+                    )}
+                  </View>
+                  <Text style={[styles.tileTitle, { color: colors.text }]} numberOfLines={1}>
                     {hasActiveRoute ? 'Clear Route' : 'Road Route'}
+                  </Text>
+                  <Text style={[styles.tileSub, { color: colors.textMuted }]} numberOfLines={1}>
+                    {hasActiveRoute ? 'Active' : 'Preview'}
                   </Text>
                 </TouchableOpacity>
               )}
@@ -348,19 +476,22 @@ export function TowerSheet({
               </View>
             )}
 
-            {/* Edit & Delete tower customization actions */}
+            {/* Distinct Edit & Delete Management Row */}
             {(onEditTower || onDeleteTower) && (
-              <View style={styles.secondaryCtaRow}>
+              <View
+                style={[
+                  styles.manageCard,
+                  { backgroundColor: colors.bg, borderColor: colors.border },
+                ]}
+              >
                 {onEditTower && (
                   <TouchableOpacity
                     onPress={() => onEditTower(tower)}
-                    style={[
-                      styles.secCta,
-                      { backgroundColor: colors.infoSoft, borderColor: colors.primary },
-                    ]}
+                    style={[styles.manageBtn, { backgroundColor: colors.infoSoft }]}
+                    activeOpacity={0.75}
                   >
                     <Ionicons name="create-outline" size={17} color={colors.primary} />
-                    <Text style={[styles.secCtaText, { color: colors.primary }]}>
+                    <Text style={[styles.manageBtnText, { color: colors.primary }]}>
                       Edit Tower
                     </Text>
                   </TouchableOpacity>
@@ -381,13 +512,11 @@ export function TowerSheet({
                         ]
                       );
                     }}
-                    style={[
-                      styles.secCta,
-                      { backgroundColor: colors.dangerSoft, borderColor: colors.danger },
-                    ]}
+                    style={[styles.manageBtn, { backgroundColor: colors.dangerSoft }]}
+                    activeOpacity={0.75}
                   >
                     <Ionicons name="trash-outline" size={17} color={colors.danger} />
-                    <Text style={[styles.secCtaText, { color: colors.danger }]}>
+                    <Text style={[styles.manageBtnText, { color: colors.danger }]}>
                       Delete Tower
                     </Text>
                   </TouchableOpacity>
@@ -418,7 +547,12 @@ export function TowerSheet({
                     size={16}
                     color={copiedKey === 'dd' ? colors.success : colors.primary}
                   />
-                  <Text style={[styles.copyText, { color: colors.text }]}>
+                  <Text
+                    style={[
+                      styles.copyText,
+                      { color: copiedKey === 'dd' ? colors.success : colors.text },
+                    ]}
+                  >
                     {copiedKey === 'dd' ? 'Copied' : 'Copy'}
                   </Text>
                 </TouchableOpacity>
@@ -440,7 +574,12 @@ export function TowerSheet({
                     size={16}
                     color={copiedKey === 'dms' ? colors.success : colors.primary}
                   />
-                  <Text style={[styles.copyText, { color: colors.text }]}>
+                  <Text
+                    style={[
+                      styles.copyText,
+                      { color: copiedKey === 'dms' ? colors.success : colors.text },
+                    ]}
+                  >
                     {copiedKey === 'dms' ? 'Copied' : 'Copy'}
                   </Text>
                 </TouchableOpacity>
@@ -492,10 +631,16 @@ export function TowerSheet({
                 {PATROL_STATUS_LIST.map((st) => {
                   const meta = PATROL_STATUS_META[st];
                   const active = selectedStatus === st;
+                  const chipFg = active
+                    ? '#FFFFFF'
+                    : colors.isDark
+                      ? DARK_STATUS_TEXT_COLOR[st]
+                      : meta.color;
                   return (
                     <TouchableOpacity
                       key={st}
                       onPress={() => setSelectedStatus(st)}
+                      activeOpacity={0.75}
                       style={[
                         styles.statusChip,
                         {
@@ -504,16 +649,25 @@ export function TowerSheet({
                             : colors.isDark
                               ? meta.bgDark
                               : meta.bgLight,
-                          borderColor: meta.color,
+                          borderColor: active
+                            ? meta.color
+                            : colors.isDark
+                              ? DARK_STATUS_TEXT_COLOR[st]
+                              : `${meta.color}99`,
+                          borderWidth: active ? 1.5 : 1,
                         },
                       ]}
                     >
-                      <Text
-                        style={[
-                          styles.statusChipText,
-                          { color: active ? '#FFFFFF' : meta.color },
-                        ]}
-                      >
+                      <Ionicons
+                        name={
+                          (active
+                            ? 'checkmark-circle'
+                            : meta.icon) as keyof typeof Ionicons.glyphMap
+                        }
+                        size={14}
+                        color={chipFg}
+                      />
+                      <Text style={[styles.statusChipText, { color: chipFg }]}>
                         {meta.label}
                       </Text>
                     </TouchableOpacity>
@@ -539,6 +693,7 @@ export function TowerSheet({
                 onPress={handleSavePatrol}
                 disabled={saving}
                 style={[styles.saveTagBtn, { backgroundColor: colors.primary }]}
+                activeOpacity={0.85}
               >
                 {saving ? (
                   <ActivityIndicator size="small" color={colors.primaryText} />
@@ -559,66 +714,93 @@ export function TowerSheet({
                 <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>
                   RECENT LOGS AT THIS TOWER
                 </Text>
-                {recentLogs.map((log) => (
-                  <View
-                    key={log.id}
-                    style={[
-                      styles.logItem,
-                      { backgroundColor: colors.bg, borderColor: colors.border },
-                    ]}
-                  >
-                    <View style={styles.logTop}>
-                      <Text
-                        style={[
-                          styles.logStatus,
-                          { color: PATROL_STATUS_META[log.status]?.color || colors.primary },
-                        ]}
-                      >
-                        {log.status}
-                      </Text>
-                      <Text style={[styles.logDate, { color: colors.textMuted }]}>
-                        {new Date(log.createdAt).toLocaleString()}
-                      </Text>
+                {recentLogs.map((log) => {
+                  const statusColor = colors.isDark
+                    ? DARK_STATUS_TEXT_COLOR[log.status] || colors.primary
+                    : PATROL_STATUS_META[log.status]?.color || colors.primary;
+                  return (
+                    <View
+                      key={log.id}
+                      style={[
+                        styles.logItem,
+                        { backgroundColor: colors.bg, borderColor: colors.border },
+                      ]}
+                    >
+                      <View style={styles.logTop}>
+                        <View style={styles.logStatusRow}>
+                          <View style={[styles.logDot, { backgroundColor: statusColor }]} />
+                          <Text style={[styles.logStatus, { color: statusColor }]}>
+                            {log.status}
+                          </Text>
+                        </View>
+                        <Text style={[styles.logDate, { color: colors.textMuted }]}>
+                          {new Date(log.createdAt).toLocaleString()}
+                        </Text>
+                      </View>
+                      {log.remark ? (
+                        <Text style={[styles.logRemark, { color: colors.textSecondary }]}>
+                          {log.remark}
+                        </Text>
+                      ) : null}
                     </View>
-                    {log.remark ? (
-                      <Text style={[styles.logRemark, { color: colors.textSecondary }]}>
-                        {log.remark}
-                      </Text>
-                    ) : null}
-                  </View>
-                ))}
+                  );
+                })}
               </>
             )}
 
-            {/* Full raw-cleaned metadata table */}
+            {/* Collapsible full raw-cleaned KML metadata table */}
             {tower.attributes.length > 0 && (
-              <>
-                <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>
-                  ALL KML ATTRIBUTES ({tower.attributes.length})
-                </Text>
-                <View
+              <View style={styles.attrSection}>
+                <TouchableOpacity
+                  onPress={() => setShowAllAttrs((prev) => !prev)}
                   style={[
-                    styles.table,
-                    { backgroundColor: colors.bg, borderColor: colors.border },
+                    styles.attrToggleBtn,
+                    {
+                      backgroundColor: colors.bg,
+                      borderColor: colors.border,
+                      borderBottomLeftRadius: showAllAttrs ? 0 : 12,
+                      borderBottomRightRadius: showAllAttrs ? 0 : 12,
+                    },
                   ]}
+                  activeOpacity={0.75}
                 >
-                  {tower.attributes.map((attr, i) => (
-                    <View
-                      key={`${attr.key}_${i}`}
-                      style={[
-                        styles.tableRow,
-                        i < tower.attributes.length - 1 && {
-                          borderBottomWidth: StyleSheet.hairlineWidth,
-                          borderBottomColor: colors.border,
-                        },
-                      ]}
-                    >
-                      <Text style={[styles.tKey, { color: colors.textMuted }]}>{attr.key}</Text>
-                      <Text style={[styles.tVal, { color: colors.text }]}>{attr.value}</Text>
-                    </View>
-                  ))}
-                </View>
-              </>
+                  <View style={styles.attrToggleLeft}>
+                    <Ionicons name="list-outline" size={16} color={colors.primary} />
+                    <Text style={[styles.attrToggleText, { color: colors.text }]}>
+                      {showAllAttrs
+                        ? `Hide All ${tower.attributes.length} Attributes`
+                        : `Show All ${tower.attributes.length} Attributes`}
+                    </Text>
+                  </View>
+                  <Text style={[styles.attrChevron, { color: colors.textSecondary }]}>
+                    {showAllAttrs ? '▴' : '▾'}
+                  </Text>
+                </TouchableOpacity>
+                {showAllAttrs && (
+                  <View
+                    style={[
+                      styles.attrTable,
+                      { backgroundColor: colors.bg, borderColor: colors.border },
+                    ]}
+                  >
+                    {tower.attributes.map((attr, i) => (
+                      <View
+                        key={`${attr.key}_${i}`}
+                        style={[
+                          styles.tableRow,
+                          i < tower.attributes.length - 1 && {
+                            borderBottomWidth: StyleSheet.hairlineWidth,
+                            borderBottomColor: colors.border,
+                          },
+                        ]}
+                      >
+                        <Text style={[styles.tKey, { color: colors.textMuted }]}>{attr.key}</Text>
+                        <Text style={[styles.tVal, { color: colors.text }]}>{attr.value}</Text>
+                      </View>
+                    ))}
+                  </View>
+                )}
+              </View>
             )}
           </ScrollView>
         </SafeAreaView>
@@ -636,11 +818,11 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   sheet: {
-    maxHeight: '84%',
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
+    maxHeight: '88%',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
     borderTopWidth: 1,
-    paddingBottom: 22,
+    paddingBottom: 18,
   },
   handle: {
     width: 42,
@@ -654,45 +836,88 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     paddingHorizontal: 18,
     paddingTop: 12,
-    paddingBottom: 8,
+    paddingBottom: 6,
+    gap: 10,
   },
   badgeRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    marginBottom: 5,
+    marginBottom: 4,
     flexWrap: 'wrap',
   },
   voltageBadge: {
     paddingHorizontal: 8,
     paddingVertical: 2,
-    borderRadius: 6,
+    borderRadius: 999,
     borderWidth: 1,
   },
   voltageText: {
-    fontSize: 11.5,
+    fontSize: 11,
     fontWeight: '800',
   },
-  kmBadge: {
+  categoryBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
     paddingHorizontal: 8,
     paddingVertical: 2,
-    borderRadius: 6,
+    borderRadius: 999,
   },
-  kmBadgeText: {
-    fontSize: 11.5,
+  categoryBadgeText: {
+    fontSize: 11,
     fontWeight: '700',
   },
   title: {
     fontSize: 22,
     fontWeight: '900',
+    letterSpacing: -0.3,
   },
   lineName: {
     fontSize: 13.5,
     fontWeight: '600',
-    marginTop: 2,
+    marginTop: 1,
   },
   closeBtn: {
-    padding: 6,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 2,
+  },
+  kpiScroll: {
+    flexGrow: 0,
+    marginTop: 6,
+    marginBottom: 8,
+  },
+  kpiStrip: {
+    paddingHorizontal: 18,
+    gap: 8,
+  },
+  kpiPill: {
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 12,
+    borderWidth: 1,
+    minWidth: 86,
+  },
+  kpiLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  kpiLabel: {
+    fontSize: 10,
+    fontWeight: '800',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  kpiValue: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    marginTop: 2,
+    fontVariant: ['tabular-nums'],
   },
   navRow: {
     flexDirection: 'row',
@@ -722,13 +947,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
   },
   gpsLabel: {
-    fontSize: 10,
+    fontSize: 9.5,
     fontWeight: '800',
     letterSpacing: 0.6,
   },
   gpsVal: {
-    fontSize: 15,
+    fontSize: 14.5,
     fontWeight: '800',
+    fontVariant: ['tabular-nums'],
   },
   body: {
     paddingHorizontal: 18,
@@ -746,27 +972,39 @@ const styles = StyleSheet.create({
   },
   primaryCtaText: {
     color: '#FFFFFF',
-    fontSize: 16,
+    fontSize: 15.5,
     fontWeight: '800',
   },
-  secondaryCtaRow: {
+  actionTileRow: {
     flexDirection: 'row',
-    gap: 10,
+    gap: 9,
     marginBottom: 12,
   },
-  secCta: {
+  actionTile: {
     flex: 1,
-    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 7,
-    height: 44,
-    borderRadius: 11,
+    paddingVertical: 11,
+    paddingHorizontal: 6,
+    borderRadius: 13,
     borderWidth: 1,
+    gap: 3,
   },
-  secCtaText: {
-    fontSize: 14,
-    fontWeight: '700',
+  tileIconWrap: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 2,
+  },
+  tileTitle: {
+    fontSize: 12.5,
+    fontWeight: '800',
+  },
+  tileSub: {
+    fontSize: 11,
+    fontWeight: '600',
   },
   routeBanner: {
     flexDirection: 'row',
@@ -782,8 +1020,29 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
   },
+  manageCard: {
+    flexDirection: 'row',
+    gap: 8,
+    padding: 6,
+    borderRadius: 13,
+    borderWidth: 1,
+    marginBottom: 12,
+  },
+  manageBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    height: 40,
+    borderRadius: 9,
+  },
+  manageBtnText: {
+    fontSize: 13.5,
+    fontWeight: '800',
+  },
   coordCard: {
-    borderRadius: 12,
+    borderRadius: 13,
     borderWidth: 1,
     paddingHorizontal: 13,
     paddingVertical: 10,
@@ -795,7 +1054,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   coordLabel: {
-    fontSize: 10.5,
+    fontSize: 10,
     fontWeight: '800',
     letterSpacing: 0.6,
   },
@@ -813,8 +1072,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
     borderRadius: 8,
   },
   copyText: {
@@ -822,14 +1081,14 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   sectionTitle: {
-    fontSize: 11.5,
+    fontSize: 11,
     fontWeight: '800',
     letterSpacing: 0.7,
     marginTop: 4,
     marginBottom: 7,
   },
   table: {
-    borderRadius: 12,
+    borderRadius: 13,
     borderWidth: 1,
     overflow: 'hidden',
     marginBottom: 14,
@@ -851,7 +1110,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   patrolBox: {
-    borderRadius: 12,
+    borderRadius: 13,
     borderWidth: 1,
     padding: 12,
     marginBottom: 14,
@@ -859,23 +1118,26 @@ const styles = StyleSheet.create({
   tagGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 7,
+    gap: 8,
     marginBottom: 10,
   },
   statusChip: {
-    paddingHorizontal: 11,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 12,
+    minHeight: 38,
     paddingVertical: 7,
-    borderRadius: 18,
-    borderWidth: 1,
+    borderRadius: 999,
   },
   statusChipText: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: '800',
   },
   remarkInput: {
     borderWidth: 1,
     borderRadius: 10,
-    paddingHorizontal: 11,
+    paddingHorizontal: 12,
     paddingVertical: 9,
     fontSize: 13.5,
     minHeight: 58,
@@ -887,23 +1149,33 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 7,
-    height: 44,
-    borderRadius: 10,
+    height: 45,
+    borderRadius: 11,
   },
   saveTagText: {
     fontSize: 14,
     fontWeight: '800',
   },
   logItem: {
-    borderRadius: 10,
+    borderRadius: 11,
     borderWidth: 1,
-    padding: 10,
+    padding: 11,
     marginBottom: 7,
   },
   logTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+  },
+  logStatusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  logDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
   },
   logStatus: {
     fontSize: 12.5,
@@ -916,5 +1188,39 @@ const styles = StyleSheet.create({
   logRemark: {
     fontSize: 12.5,
     marginTop: 4,
+    lineHeight: 18,
+  },
+  attrSection: {
+    marginTop: 6,
+    marginBottom: 4,
+  },
+  attrToggleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 13,
+    paddingVertical: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  attrToggleLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  attrToggleText: {
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  attrChevron: {
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  attrTable: {
+    borderWidth: 1,
+    borderTopWidth: 0,
+    borderBottomLeftRadius: 12,
+    borderBottomRightRadius: 12,
+    overflow: 'hidden',
   },
 });

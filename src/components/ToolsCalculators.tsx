@@ -26,6 +26,37 @@ const CONDUCTOR_PRESETS = [
 
 const SOIL_TYPES = ['Dry', 'Wet', 'Marshy/BC', 'Rocky'];
 
+function getEarthStatus(ohm: number, isDark: boolean) {
+  if (ohm <= 1) {
+    return {
+      label: '≤1Ω Excellent',
+      shortLabel: 'Excellent',
+      color: isDark ? '#34D399' : '#059669',
+      bg: isDark ? 'rgba(5, 150, 105, 0.22)' : '#D1FAE5',
+      border: isDark ? '#34D399' : '#059669',
+      icon: 'checkmark-circle' as const,
+    };
+  }
+  if (ohm <= 2) {
+    return {
+      label: '≤2Ω Good',
+      shortLabel: 'Good',
+      color: isDark ? '#38BDF8' : '#0284C7',
+      bg: isDark ? 'rgba(2, 132, 199, 0.24)' : '#E0F2FE',
+      border: isDark ? '#38BDF8' : '#0284C7',
+      icon: 'thumbs-up' as const,
+    };
+  }
+  return {
+    label: '>2Ω Check',
+    shortLabel: 'Check',
+    color: isDark ? '#FBBF24' : '#B45309',
+    bg: isDark ? 'rgba(217, 119, 6, 0.22)' : '#FEF3C7',
+    border: isDark ? '#FBBF24' : '#D97706',
+    icon: 'warning' as const,
+  };
+}
+
 export function SagCalculatorCard() {
   const { colors } = useTheme();
   const [spanM, setSpanM] = useState('400');
@@ -39,6 +70,7 @@ export function SagCalculatorCard() {
   const H = Number.parseFloat(attachHeightM) || 0;
   const sagM = L > 0 && w > 0 && T > 0 ? (w * L * L) / (8 * T) : 0;
   const clearanceM = H > 0 && sagM > 0 ? H - sagM : 0;
+  const clearanceOk = clearanceM >= 8.8;
 
   return (
     <View
@@ -47,12 +79,19 @@ export function SagCalculatorCard() {
         { backgroundColor: colors.surface, borderColor: colors.border },
       ]}
     >
-      <Text style={[styles.cardTitle, { color: colors.text }]}>
-        Sag & Ground Clearance Estimator
-      </Text>
-      <Text style={[styles.cardSub, { color: colors.textMuted }]}>
-        Parabolic approximation: D = (w × L²) / (8 × T) — for quick field estimate only
-      </Text>
+      <View style={styles.cardHeaderRow}>
+        <View style={[styles.cardIconWrap, { backgroundColor: colors.infoSoft }]}>
+          <Ionicons name="trending-down-outline" size={18} color={colors.primary} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.cardTitle, { color: colors.text }]}>
+            Sag & Ground Clearance Estimator
+          </Text>
+          <Text style={[styles.cardSub, { color: colors.textMuted, marginBottom: 0 }]}>
+            D = (w × L²) / (8 × T) · Quick field estimate only
+          </Text>
+        </View>
+      </View>
 
       <View style={styles.chipWrap}>
         {CONDUCTOR_PRESETS.map((p) => (
@@ -132,18 +171,68 @@ export function SagCalculatorCard() {
         </View>
       </View>
 
-      <View style={[styles.resultBox, { backgroundColor: colors.infoSoft }]}>
+      <View
+        style={[
+          styles.resultBox,
+          {
+            backgroundColor: colors.isDark ? '#0F1A2E' : '#F8FAFC',
+            borderColor: colors.border,
+          },
+        ]}
+      >
         <View style={styles.resCol}>
           <Text style={[styles.resLabel, { color: colors.textMuted }]}>EST. SAG</Text>
-          <Text style={[styles.resVal, { color: colors.primary }]}>
-            {sagM > 0 ? `${sagM.toFixed(2)} m` : '—'}
-          </Text>
+          <View style={styles.resValueRow}>
+            <Text style={[styles.resVal, { color: colors.primary }]}>
+              {sagM > 0 ? sagM.toFixed(2) : '—'}
+            </Text>
+            {sagM > 0 && (
+              <View style={[styles.unitPill, { backgroundColor: colors.infoSoft }]}>
+                <Text style={[styles.unitPillText, { color: colors.primary }]}>m</Text>
+              </View>
+            )}
+          </View>
         </View>
+        <View style={[styles.resDivider, { backgroundColor: colors.border }]} />
         <View style={styles.resCol}>
           <Text style={[styles.resLabel, { color: colors.textMuted }]}>MID-SPAN CLEARANCE</Text>
-          <Text style={[styles.resVal, { color: clearanceM >= 8.8 ? colors.success : colors.warning }]}>
-            {clearanceM > 0 ? `${clearanceM.toFixed(2)} m` : '—'}
-          </Text>
+          <View style={styles.resValueRow}>
+            <Text
+              style={[
+                styles.resVal,
+                { color: clearanceM > 0 ? (clearanceOk ? colors.success : colors.warning) : colors.textMuted },
+              ]}
+            >
+              {clearanceM > 0 ? clearanceM.toFixed(2) : '—'}
+            </Text>
+            {clearanceM > 0 && (
+              <View
+                style={[
+                  styles.unitPill,
+                  { backgroundColor: clearanceOk ? colors.successSoft : colors.warningSoft },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.unitPillText,
+                    { color: clearanceOk ? colors.success : colors.warning },
+                  ]}
+                >
+                  m
+                </Text>
+              </View>
+            )}
+          </View>
+          {clearanceM > 0 && (
+            <Text
+              style={[
+                styles.resSubHint,
+                { color: clearanceOk ? colors.success : colors.warning },
+              ]}
+            >
+              {clearanceOk ? '≥ 8.8 m Safe' : '< 8.8 m Check'}
+            </Text>
+          )}
         </View>
       </View>
     </View>
@@ -159,8 +248,13 @@ export function TwflZoneConverterCard() {
   const fromA = Number.parseFloat(endAKm) || 0;
   const fromB = total >= fromA && total > 0 ? total - fromA : 0;
   const pctA = total > 0 ? (fromA / total) * 100 : 0;
-  const zoneHint =
-    pctA <= 85 ? 'Likely Zone-1 (from End-A)' : pctA <= 120 ? 'Likely Zone-2 (from End-A)' : 'Check inputs';
+  const isZone1 = pctA <= 85;
+  const isZone2 = pctA > 85 && pctA <= 120;
+  const zoneHint = isZone1
+    ? 'Likely Zone-1 (from End-A)'
+    : isZone2
+      ? 'Likely Zone-2 (from End-A)'
+      : 'Check inputs';
 
   return (
     <View
@@ -169,9 +263,20 @@ export function TwflZoneConverterCard() {
         { backgroundColor: colors.surface, borderColor: colors.border },
       ]}
     >
-      <Text style={[styles.cardTitle, { color: colors.text }]}>
-        End-A / End-B Distance & Zone Reach
-      </Text>
+      <View style={styles.cardHeaderRow}>
+        <View style={[styles.cardIconWrap, { backgroundColor: colors.infoSoft }]}>
+          <Ionicons name="swap-horizontal-outline" size={18} color={colors.primary} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.cardTitle, { color: colors.text }]}>
+            End-A / End-B Distance & Zone Reach
+          </Text>
+          <Text style={[styles.cardSub, { color: colors.textMuted, marginBottom: 0 }]}>
+            Instant TWFL reference conversion & Zone-1/2 hint
+          </Text>
+        </View>
+      </View>
+
       <View style={styles.grid2}>
         <View style={styles.field}>
           <Text style={[styles.label, { color: colors.textMuted }]}>TOTAL LINE (km)</Text>
@@ -199,24 +304,71 @@ export function TwflZoneConverterCard() {
         </View>
       </View>
 
-      <View style={[styles.resultBox, { backgroundColor: colors.bg, borderColor: colors.border, borderWidth: 1 }]}>
+      <View
+        style={[
+          styles.resultBox,
+          {
+            backgroundColor: colors.isDark ? '#0F1A2E' : '#F8FAFC',
+            borderColor: colors.border,
+          },
+        ]}
+      >
         <View style={styles.resCol}>
           <Text style={[styles.resLabel, { color: colors.textMuted }]}>FROM END-B</Text>
-          <Text style={[styles.resVal, { color: colors.text }]}>
-            {total > 0 && fromA <= total ? `${fromB.toFixed(2)} km` : '—'}
-          </Text>
+          <View style={styles.resValueRow}>
+            <Text style={[styles.resVal, { color: colors.text }]}>
+              {total > 0 && fromA <= total ? fromB.toFixed(2) : '—'}
+            </Text>
+            {total > 0 && fromA <= total && (
+              <View style={[styles.unitPill, { backgroundColor: colors.surfaceAlt }]}>
+                <Text style={[styles.unitPillText, { color: colors.textSecondary }]}>km</Text>
+              </View>
+            )}
+          </View>
         </View>
+        <View style={[styles.resDivider, { backgroundColor: colors.border }]} />
         <View style={styles.resCol}>
           <Text style={[styles.resLabel, { color: colors.textMuted }]}>% FROM END-A</Text>
-          <Text style={[styles.resVal, { color: colors.primary }]}>
-            {total > 0 ? `${pctA.toFixed(1)}%` : '—'}
-          </Text>
+          <View style={styles.resValueRow}>
+            <Text style={[styles.resVal, { color: colors.primary }]}>
+              {total > 0 ? pctA.toFixed(1) : '—'}
+            </Text>
+            {total > 0 && (
+              <View style={[styles.unitPill, { backgroundColor: colors.infoSoft }]}>
+                <Text style={[styles.unitPillText, { color: colors.primary }]}>%</Text>
+              </View>
+            )}
+          </View>
         </View>
       </View>
+
       {total > 0 && fromA >= 0 && (
-        <Text style={[styles.zoneNote, { color: colors.textSecondary }]}>
-          {zoneHint} · Typical Zone-1 setting: 80–85% of line length
-        </Text>
+        <View
+          style={[
+            styles.zoneBanner,
+            {
+              backgroundColor: isZone1
+                ? colors.successSoft
+                : isZone2
+                  ? colors.warningSoft
+                  : colors.dangerSoft,
+              borderColor: isZone1
+                ? colors.success
+                : isZone2
+                  ? colors.warning
+                  : colors.danger,
+            },
+          ]}
+        >
+          <Ionicons
+            name={isZone1 ? 'checkmark-circle-outline' : 'information-circle-outline'}
+            size={15}
+            color={isZone1 ? colors.success : isZone2 ? colors.warning : colors.danger}
+          />
+          <Text style={[styles.zoneNote, { color: colors.text }]}>
+            {zoneHint} · Typical Zone-1 setting: 80–85%
+          </Text>
+        </View>
       )}
     </View>
   );
@@ -240,6 +392,9 @@ export function EarthResistanceCard({
   const [limitText, setLimitText] = useState('10');
 
   const threshold = Number.parseFloat(limitText) || 10;
+  const parsedLiveOhm = Number.parseFloat(ohmText.replace(',', '.'));
+  const hasLiveOhm = Number.isFinite(parsedLiveOhm) && parsedLiveOhm >= 0 && ohmText.trim() !== '';
+  const liveStatus = hasLiveOhm ? getEarthStatus(parsedLiveOhm, colors.isDark) : null;
 
   const handleAdd = async () => {
     const val = Number.parseFloat(ohmText.replace(',', '.'));
@@ -291,11 +446,28 @@ export function EarthResistanceCard({
       ]}
     >
       <View style={styles.rowBetween}>
-        <Text style={[styles.cardTitle, { color: colors.text }]}>
-          Tower Earth Resistance Log (Ω)
-        </Text>
-        <TouchableOpacity onPress={handleExport}>
-          <Ionicons name="share-outline" size={20} color={colors.primary} />
+        <View style={styles.cardHeaderRowInline}>
+          <View style={[styles.cardIconWrap, { backgroundColor: colors.successSoft }]}>
+            <Ionicons name="analytics-outline" size={18} color={colors.success} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.cardTitle, { color: colors.text }]}>
+              Tower Earth Resistance Log (Ω)
+            </Text>
+            <Text style={[styles.cardSub, { color: colors.textMuted, marginBottom: 0 }]}>
+              ≤1Ω Excellent · ≤2Ω Good · &gt;2Ω Check
+            </Text>
+          </View>
+        </View>
+        <TouchableOpacity
+          onPress={handleExport}
+          accessibilityLabel="Share earth resistance CSV"
+          style={[
+            styles.shareIconBtn,
+            { backgroundColor: colors.bg, borderColor: colors.border },
+          ]}
+        >
+          <Ionicons name="share-outline" size={18} color={colors.primary} />
         </TouchableOpacity>
       </View>
 
@@ -331,7 +503,7 @@ export function EarthResistanceCard({
           <TextInput
             value={ohmText}
             onChangeText={setOhmText}
-            placeholder="e.g. 6.4"
+            placeholder="e.g. 1.4"
             placeholderTextColor={colors.textMuted}
             keyboardType="decimal-pad"
             style={[
@@ -353,6 +525,43 @@ export function EarthResistanceCard({
           />
         </View>
       </View>
+
+      {liveStatus && (
+        <View
+          style={[
+            styles.livePreviewBox,
+            { backgroundColor: liveStatus.bg, borderColor: liveStatus.border },
+          ]}
+        >
+          <View style={styles.resValueRow}>
+            <Text style={[styles.livePreviewNum, { color: liveStatus.color }]}>
+              {parsedLiveOhm.toFixed(2)}
+            </Text>
+            <View
+              style={[
+                styles.unitPill,
+                { backgroundColor: colors.isDark ? 'rgba(0,0,0,0.28)' : 'rgba(255,255,255,0.75)' },
+              ]}
+            >
+              <Text style={[styles.unitPillText, { color: liveStatus.color }]}>Ω</Text>
+            </View>
+          </View>
+          <View
+            style={[
+              styles.statusBadge,
+              {
+                backgroundColor: colors.isDark ? 'rgba(0,0,0,0.28)' : 'rgba(255,255,255,0.85)',
+                borderColor: liveStatus.border,
+              },
+            ]}
+          >
+            <Ionicons name={liveStatus.icon} size={13} color={liveStatus.color} />
+            <Text style={[styles.statusBadgeText, { color: liveStatus.color }]}>
+              {liveStatus.label}
+            </Text>
+          </View>
+        </View>
+      )}
 
       <View style={styles.chipWrap}>
         {SOIL_TYPES.map((s) => (
@@ -390,7 +599,7 @@ export function EarthResistanceCard({
             backgroundColor: colors.bg,
             borderColor: colors.border,
             color: colors.text,
-            marginBottom: 8,
+            marginBottom: 10,
           },
         ]}
       />
@@ -406,23 +615,65 @@ export function EarthResistanceCard({
       </TouchableOpacity>
 
       {readings.slice(0, 6).map((r) => {
-        const high = r.resistanceOhm > threshold;
+        const status = getEarthStatus(r.resistanceOhm, colors.isDark);
+        const overLimit = r.resistanceOhm > threshold;
+        const accentColor = overLimit ? colors.danger : status.color;
+        const bgColor = overLimit ? colors.dangerSoft : status.bg;
+        const borderColor = overLimit ? colors.danger : status.border;
         return (
           <View
             key={r.id}
             style={[
               styles.readingRow,
               {
-                backgroundColor: high ? colors.dangerSoft : colors.successSoft,
-                borderColor: high ? colors.danger : colors.success,
+                backgroundColor: bgColor,
+                borderColor,
               },
             ]}
           >
             <View style={{ flex: 1 }}>
-              <Text style={[styles.readingTitle, { color: colors.text }]}>
-                Loc {r.locNo} — {r.resistanceOhm.toFixed(2)} Ω{' '}
-                {high ? '(HIGH)' : '(OK)'}
-              </Text>
+              <View style={styles.readingTopRow}>
+                <Text style={[styles.readingLoc, { color: colors.text }]}>
+                  Loc {r.locNo}
+                </Text>
+                <View style={styles.readingValGroup}>
+                  <Text style={[styles.readingOhm, { color: accentColor }]}>
+                    {r.resistanceOhm.toFixed(2)}
+                  </Text>
+                  <View
+                    style={[
+                      styles.miniUnitPill,
+                      {
+                        backgroundColor: colors.isDark
+                          ? 'rgba(0,0,0,0.28)'
+                          : 'rgba(255,255,255,0.75)',
+                      },
+                    ]}
+                  >
+                    <Text style={[styles.miniUnitText, { color: accentColor }]}>Ω</Text>
+                  </View>
+                </View>
+                <View
+                  style={[
+                    styles.statusBadge,
+                    {
+                      backgroundColor: colors.isDark
+                        ? 'rgba(0,0,0,0.28)'
+                        : 'rgba(255,255,255,0.85)',
+                      borderColor,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name={overLimit ? 'alert-circle' : status.icon}
+                    size={12}
+                    color={accentColor}
+                  />
+                  <Text style={[styles.statusBadgeText, { color: accentColor }]}>
+                    {overLimit ? `${status.label} · HIGH` : status.label}
+                  </Text>
+                </View>
+              </View>
               <Text style={[styles.readingSub, { color: colors.textSecondary }]}>
                 {r.lineName} · {r.soilCondition}
                 {r.remark ? ` · ${r.remark}` : ''}
@@ -433,6 +684,8 @@ export function EarthResistanceCard({
                 await deleteEarthReading(r.id);
                 await onChanged();
               }}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityLabel={`Delete earth reading for Loc ${r.locNo}`}
             >
               <Ionicons name="trash-outline" size={18} color={colors.danger} />
             </TouchableOpacity>
@@ -450,12 +703,32 @@ const styles = StyleSheet.create({
     padding: 14,
     marginBottom: 12,
   },
+  cardHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 12,
+  },
+  cardHeaderRowInline: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingRight: 8,
+  },
+  cardIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   cardTitle: {
-    fontSize: 16,
+    fontSize: 15.5,
     fontWeight: '800',
   },
   cardSub: {
-    fontSize: 12,
+    fontSize: 11.5,
     marginTop: 2,
     marginBottom: 8,
   },
@@ -463,7 +736,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 10,
+    marginBottom: 12,
+  },
+  shareIconBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   chipWrap: {
     flexDirection: 'row',
@@ -498,17 +779,25 @@ const styles = StyleSheet.create({
   },
   input: {
     borderWidth: 1,
-    borderRadius: 9,
-    paddingHorizontal: 10,
-    height: 40,
+    borderRadius: 10,
+    paddingHorizontal: 11,
+    height: 42,
     fontSize: 14,
     fontWeight: '700',
+    fontVariant: ['tabular-nums'],
   },
   resultBox: {
     flexDirection: 'row',
-    borderRadius: 10,
-    padding: 10,
-    gap: 10,
+    alignItems: 'center',
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingVertical: 14,
+    paddingHorizontal: 10,
+  },
+  resDivider: {
+    width: 1,
+    alignSelf: 'stretch',
+    marginHorizontal: 8,
   },
   resCol: {
     flex: 1,
@@ -517,25 +806,84 @@ const styles = StyleSheet.create({
   resLabel: {
     fontSize: 10,
     fontWeight: '800',
-    letterSpacing: 0.5,
+    letterSpacing: 0.6,
+    marginBottom: 4,
+  },
+  resValueRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
   },
   resVal: {
-    fontSize: 18,
+    fontSize: 25,
     fontWeight: '900',
-    marginTop: 2,
+    fontVariant: ['tabular-nums'],
+    lineHeight: 28,
+  },
+  unitPill: {
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 7,
+  },
+  unitPillText: {
+    fontSize: 12,
+    fontWeight: '900',
+  },
+  resSubHint: {
+    fontSize: 11,
+    fontWeight: '800',
+    marginTop: 4,
+  },
+  zoneBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    borderRadius: 10,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    marginTop: 10,
   },
   zoneNote: {
     fontSize: 12,
-    fontWeight: '600',
-    marginTop: 8,
+    fontWeight: '700',
+    flex: 1,
+  },
+  livePreviewBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 10,
+  },
+  livePreviewNum: {
+    fontSize: 23,
+    fontWeight: '900',
+    fontVariant: ['tabular-nums'],
+  },
+  statusBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  statusBadgeText: {
+    fontSize: 11,
+    fontWeight: '800',
   },
   primaryBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 7,
-    height: 42,
-    borderRadius: 10,
+    height: 44,
+    borderRadius: 11,
     marginBottom: 10,
   },
   primaryBtnText: {
@@ -545,19 +893,44 @@ const styles = StyleSheet.create({
   readingRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 9,
+    borderRadius: 11,
     borderWidth: 1,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    marginTop: 6,
+    paddingHorizontal: 11,
+    paddingVertical: 10,
+    marginTop: 7,
     gap: 8,
   },
-  readingTitle: {
-    fontSize: 13.5,
-    fontWeight: '800',
+  readingTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 7,
+  },
+  readingLoc: {
+    fontSize: 14,
+    fontWeight: '900',
+  },
+  readingValGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
+  readingOhm: {
+    fontSize: 17,
+    fontWeight: '900',
+    fontVariant: ['tabular-nums'],
+  },
+  miniUnitPill: {
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    borderRadius: 5,
+  },
+  miniUnitText: {
+    fontSize: 10.5,
+    fontWeight: '900',
   },
   readingSub: {
     fontSize: 11.5,
-    marginTop: 1,
+    marginTop: 3,
   },
 });

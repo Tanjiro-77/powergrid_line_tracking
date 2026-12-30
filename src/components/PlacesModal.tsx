@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -11,11 +11,17 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import * as Location from 'expo-location';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useTheme } from '@/src/context/ThemeContext';
-import { addSavedPlace, deleteSavedPlace } from '@/src/db/database';
+import {
+  addSavedPlace,
+  clearAllSavedPlaces,
+  deleteSavedPlace,
+  updateSavedPlace,
+} from '@/src/db/database';
 import { LatLng, PlaceCategory, SavedPlace } from '@/src/types/grid';
 import { fetchFreeElevationM, formatDD, formatDMS } from '@/src/utils/geo';
 import { buildGoogleMapsLink, launchGoogleMapsNavigation } from '@/src/utils/navigation';
@@ -38,6 +44,15 @@ const CAT_ICONS: Record<PlaceCategory, keyof typeof Ionicons.glyphMap> = {
   Custom: 'bookmark',
 };
 
+const CAT_TINTS: Record<PlaceCategory, string> = {
+  'Approach Road': '#0284C7',
+  'Fault Spot': '#DC2626',
+  'Substation Gate': '#475569',
+  'Material Yard': '#7C3AED',
+  Crossing: '#D97706',
+  Custom: '#F59E0B',
+};
+
 interface PlacesModalProps {
   visible: boolean;
   onClose: () => void;
@@ -56,10 +71,75 @@ export function PlacesModal({
   onFlyToPlace,
 }: PlacesModalProps) {
   const { colors } = useTheme();
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [note, setNote] = useState('');
+  const [latText, setLatText] = useState('');
+  const [lngText, setLngText] = useState('');
   const [category, setCategory] = useState<PlaceCategory>('Approach Road');
   const [saving, setSaving] = useState(false);
+  const [gpsLoading, setGpsLoading] = useState(false);
+
+  const [filterCategory, setFilterCategory] = useState<'ALL' | PlaceCategory>('ALL');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  useEffect(() => {
+    if (visible && !editingId) {
+      setLatText(targetCoord.latitude.toFixed(6));
+      setLngText(targetCoord.longitude.toFixed(6));
+    }
+  }, [visible, targetCoord.latitude, targetCoord.longitude, editingId]);
+
+  const filteredPlaces = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return places.filter((p) => {
+      if (filterCategory !== 'ALL' && p.category !== filterCategory) return false;
+      if (!q) return true;
+      return (
+        p.name.toLowerCase().includes(q) ||
+        p.category.toLowerCase().includes(q) ||
+        (p.note || '').toLowerCase().includes(q)
+      );
+    });
+  }, [places, filterCategory, searchQuery]);
+
+  const resetForm = () => {
+    setEditingId(null);
+    setName('');
+    setNote('');
+    setCategory('Approach Road');
+    setLatText(targetCoord.latitude.toFixed(6));
+    setLngText(targetCoord.longitude.toFixed(6));
+  };
+
+  const handleUseGps = async () => {
+    setGpsLoading(true);
+    try {
+      const perm = await Location.requestForegroundPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert('Permission Needed', 'Grant location permission to use your GPS.');
+        return;
+      }
+      const pos = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      });
+      setLatText(pos.coords.latitude.toFixed(6));
+      setLngText(pos.coords.longitude.toFixed(6));
+    } catch {
+      Alert.alert('GPS Unavailable', 'Ensure device GPS is turned on.');
+    } finally {
+      setGpsLoading(false);
+    }
+  };
+
+  const startEdit = (place: SavedPlace) => {
+    setEditingId(place.id);
+    setName(place.name);
+    setNote(place.note || '');
+    setCategory(place.category);
+    setLatText(place.latitude.toFixed(6));
+    setLngText(place.longitude.toFixed(6));
+  };
 
   const handleSave = async () => {
     const trimmed = name.trim();
@@ -67,26 +147,53 @@ export function PlacesModal({
       Alert.alert('Name Required', 'Enter a short name (e.g. "Loc 42 Jeep Entry").');
       return;
     }
+    const lat = Number.parseFloat(latText);
+    const lng = Number.parseFloat(lngText);
+    if (
+      !Number.isFinite(lat) ||
+      !Number.isFinite(lng) ||
+      lat < -90 ||
+      lat > 90 ||
+      lng < -180 ||
+      lng > 180
+    ) {
+      Alert.alert('Invalid Coordinates', 'Enter valid Latitude and Longitude values.');
+      return;
+    }
+
     setSaving(true);
     try {
       let elev: number | null = null;
       try {
-        elev = await fetchFreeElevationM(targetCoord);
+        elev = await fetchFreeElevationM({ latitude: lat, longitude: lng });
       } catch {
-        // Offline safe — elevation is optional
+        // Offline safe
       }
-      await addSavedPlace({
-        name: trimmed,
-        category,
-        note: note.trim(),
-        latitude: targetCoord.latitude,
-        longitude: targetCoord.longitude,
-        elevationM: elev,
-      });
-      setName('');
-      setNote('');
-      await onPlacesChanged();
-      Alert.alert('Place Saved Offline', `"${trimmed}" pinned to My Places.`);
+      if (editingId) {
+        await updateSavedPlace(editingId, {
+          name: trimmed,
+          category,
+          note: note.trim(),
+          latitude: lat,
+          longitude: lng,
+          elevationM: elev,
+        });
+        resetForm();
+        await onPlacesChanged();
+        Alert.alert('Updated', `"${trimmed}" updated.`);
+      } else {
+        await addSavedPlace({
+          name: trimmed,
+          category,
+          note: note.trim(),
+          latitude: lat,
+          longitude: lng,
+          elevationM: elev,
+        });
+        resetForm();
+        await onPlacesChanged();
+        Alert.alert('Place Saved Offline', `"${trimmed}" pinned to My Places.`);
+      }
     } catch (err: any) {
       Alert.alert('Save Failed', err?.message || 'Could not save place.');
     } finally {
@@ -101,11 +208,31 @@ export function PlacesModal({
         text: 'Delete',
         style: 'destructive',
         onPress: async () => {
+          if (editingId === place.id) resetForm();
           await deleteSavedPlace(place.id);
           await onPlacesChanged();
         },
       },
     ]);
+  };
+
+  const handleClearAll = () => {
+    Alert.alert(
+      'Clear All Saved Places?',
+      `Delete all ${places.length} saved bookmark(s) permanently?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Clear All',
+          style: 'destructive',
+          onPress: async () => {
+            await clearAllSavedPlaces();
+            resetForm();
+            await onPlacesChanged();
+          },
+        },
+      ]
+    );
   };
 
   const handleShare = async (place: SavedPlace) => {
@@ -122,6 +249,8 @@ export function PlacesModal({
     await Share.share({ message: msg });
   };
 
+  const isFiltering = filterCategory !== 'ALL' || searchQuery.trim().length > 0;
+
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View style={[styles.backdrop, { backgroundColor: colors.overlay }]}>
@@ -134,14 +263,14 @@ export function PlacesModal({
           ]}
         >
           <View style={[styles.handle, { backgroundColor: colors.border }]} />
-          <View style={styles.header}>
+          <View style={[styles.header, { borderBottomColor: colors.border }]}>
             <View style={[styles.iconBox, { backgroundColor: colors.warningSoft }]}>
               <Ionicons name="bookmark" size={20} color={colors.warning} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={[styles.title, { color: colors.text }]}>My Places</Text>
               <Text style={[styles.subtitle, { color: colors.textMuted }]}>
-                Offline bookmarks · Current pin {formatDD(targetCoord.latitude, targetCoord.longitude, 4)}
+                Offline bookmarks for gates, yards, approach roads & fault spots
               </Text>
             </View>
             <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
@@ -149,17 +278,52 @@ export function PlacesModal({
             </TouchableOpacity>
           </View>
 
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.body}>
-            {/* Add current map center */}
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.body}
+            keyboardShouldPersistTaps="handled"
+          >
+            {/* Polished Add / Edit Card */}
             <View
               style={[
                 styles.addCard,
-                { backgroundColor: colors.bg, borderColor: colors.border },
+                {
+                  backgroundColor: colors.bg,
+                  borderColor: editingId ? colors.primary : colors.border,
+                  borderWidth: editingId ? 2 : 1.5,
+                },
               ]}
             >
-              <Text style={[styles.secLabel, { color: colors.textMuted }]}>
-                PIN CURRENT MAP CENTER
-              </Text>
+              <View style={styles.addCardHeader}>
+                <View style={styles.addCardTitleRow}>
+                  <View
+                    style={[
+                      styles.addModeDot,
+                      { backgroundColor: editingId ? colors.primary : colors.warning },
+                    ]}
+                  />
+                  <Text
+                    style={[
+                      styles.secLabel,
+                      { color: editingId ? colors.primary : colors.text, marginBottom: 0 },
+                    ]}
+                  >
+                    {editingId ? 'EDIT SAVED PLACE' : 'ADD NEW BOOKMARK PIN'}
+                  </Text>
+                </View>
+                {editingId && (
+                  <TouchableOpacity
+                    onPress={resetForm}
+                    style={[styles.cancelPill, { backgroundColor: colors.dangerSoft }]}
+                  >
+                    <Ionicons name="close" size={12} color={colors.danger} />
+                    <Text style={[styles.cancelPillText, { color: colors.danger }]}>
+                      Cancel Edit
+                    </Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
@@ -167,6 +331,7 @@ export function PlacesModal({
               >
                 {CATEGORIES.map((cat) => {
                   const active = cat === category;
+                  const tint = CAT_TINTS[cat];
                   return (
                     <TouchableOpacity
                       key={cat}
@@ -174,20 +339,20 @@ export function PlacesModal({
                       style={[
                         styles.catChip,
                         {
-                          backgroundColor: active ? colors.primary : colors.surface,
-                          borderColor: active ? colors.primary : colors.border,
+                          backgroundColor: active ? tint : colors.surface,
+                          borderColor: active ? tint : colors.border,
                         },
                       ]}
                     >
                       <Ionicons
                         name={CAT_ICONS[cat]}
                         size={13}
-                        color={active ? colors.primaryText : colors.textSecondary}
+                        color={active ? '#FFFFFF' : tint}
                       />
                       <Text
                         style={[
                           styles.catText,
-                          { color: active ? colors.primaryText : colors.text },
+                          { color: active ? '#FFFFFF' : colors.text },
                         ]}
                       >
                         {cat}
@@ -211,6 +376,83 @@ export function PlacesModal({
                   },
                 ]}
               />
+
+              <View style={styles.coordInputsRow}>
+                <TextInput
+                  value={latText}
+                  onChangeText={setLatText}
+                  placeholder="Latitude"
+                  placeholderTextColor={colors.textMuted}
+                  keyboardType="numbers-and-punctuation"
+                  style={[
+                    styles.input,
+                    {
+                      flex: 1,
+                      backgroundColor: colors.surface,
+                      borderColor: colors.border,
+                      color: colors.text,
+                    },
+                  ]}
+                />
+                <TextInput
+                  value={lngText}
+                  onChangeText={setLngText}
+                  placeholder="Longitude"
+                  placeholderTextColor={colors.textMuted}
+                  keyboardType="numbers-and-punctuation"
+                  style={[
+                    styles.input,
+                    {
+                      flex: 1,
+                      backgroundColor: colors.surface,
+                      borderColor: colors.border,
+                      color: colors.text,
+                    },
+                  ]}
+                />
+              </View>
+
+              <View style={styles.miniRow}>
+                <TouchableOpacity
+                  onPress={() => {
+                    setLatText(targetCoord.latitude.toFixed(6));
+                    setLngText(targetCoord.longitude.toFixed(6));
+                  }}
+                  style={[
+                    styles.miniBtn,
+                    {
+                      backgroundColor: colors.surface,
+                      borderColor: colors.border,
+                    },
+                  ]}
+                >
+                  <Ionicons name="add-circle-outline" size={14} color={colors.text} />
+                  <Text style={[styles.miniBtnText, { color: colors.text }]}>
+                    Use Map Center
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={handleUseGps}
+                  disabled={gpsLoading}
+                  style={[
+                    styles.miniBtn,
+                    {
+                      backgroundColor: colors.successSoft,
+                      borderColor: `${colors.success}55`,
+                    },
+                  ]}
+                >
+                  {gpsLoading ? (
+                    <ActivityIndicator size="small" color={colors.success} />
+                  ) : (
+                    <Ionicons name="locate" size={14} color={colors.success} />
+                  )}
+                  <Text style={[styles.miniBtnText, { color: colors.success }]}>
+                    Use My GPS
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
               <TextInput
                 value={note}
                 onChangeText={setNote}
@@ -229,92 +471,239 @@ export function PlacesModal({
               <TouchableOpacity
                 onPress={handleSave}
                 disabled={saving}
+                activeOpacity={0.88}
                 style={[styles.saveBtn, { backgroundColor: colors.primary }]}
               >
                 {saving ? (
                   <ActivityIndicator size="small" color={colors.primaryText} />
                 ) : (
                   <>
-                    <Ionicons name="add-circle" size={18} color={colors.primaryText} />
+                    <Ionicons
+                      name={editingId ? 'save-outline' : 'bookmark'}
+                      size={17}
+                      color={colors.primaryText}
+                    />
                     <Text style={[styles.saveBtnText, { color: colors.primaryText }]}>
-                      Save Pin Offline
+                      {editingId ? 'Save Place Changes' : 'Save Pin Offline'}
                     </Text>
                   </>
                 )}
               </TouchableOpacity>
             </View>
 
-            {/* Saved places list */}
-            <Text style={[styles.secLabel, { color: colors.textMuted, marginTop: 14 }]}>
-              SAVED PLACES ({places.length})
-            </Text>
+            {/* List Header + Search + Category Filter Strip */}
+            <View style={[styles.rowBetween, { marginTop: 16, marginBottom: 8 }]}>
+              <Text style={[styles.secLabel, { color: colors.textMuted, marginBottom: 0 }]}>
+                {isFiltering
+                  ? `SAVED PLACES (${filteredPlaces.length} OF ${places.length})`
+                  : `SAVED PLACES (${places.length})`}
+              </Text>
+              {places.length > 0 && (
+                <TouchableOpacity onPress={handleClearAll}>
+                  <Text style={{ fontSize: 12, fontWeight: '800', color: colors.danger }}>
+                    Clear All
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </View>
+
+            {places.length > 0 && (
+              <View style={styles.filterBlock}>
+                <View
+                  style={[
+                    styles.searchBox,
+                    { backgroundColor: colors.bg, borderColor: colors.border },
+                  ]}
+                >
+                  <Ionicons name="search" size={16} color={colors.textMuted} />
+                  <TextInput
+                    value={searchQuery}
+                    onChangeText={setSearchQuery}
+                    placeholder="Search saved places, notes or category..."
+                    placeholderTextColor={colors.textMuted}
+                    style={[styles.searchInput, { color: colors.text }]}
+                  />
+                  {searchQuery.length > 0 && (
+                    <TouchableOpacity onPress={() => setSearchQuery('')}>
+                      <Ionicons name="close-circle" size={17} color={colors.textMuted} />
+                    </TouchableOpacity>
+                  )}
+                </View>
+
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.filterRow}
+                >
+                  <TouchableOpacity
+                    onPress={() => setFilterCategory('ALL')}
+                    style={[
+                      styles.filterPill,
+                      {
+                        backgroundColor:
+                          filterCategory === 'ALL' ? colors.primary : colors.bg,
+                        borderColor:
+                          filterCategory === 'ALL' ? colors.primary : colors.border,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.filterPillText,
+                        {
+                          color:
+                            filterCategory === 'ALL' ? colors.primaryText : colors.text,
+                        },
+                      ]}
+                    >
+                      All ({places.length})
+                    </Text>
+                  </TouchableOpacity>
+                  {CATEGORIES.map((cat) => {
+                    const count = places.filter((p) => p.category === cat).length;
+                    const active = filterCategory === cat;
+                    const tint = CAT_TINTS[cat];
+                    return (
+                      <TouchableOpacity
+                        key={cat}
+                        onPress={() => setFilterCategory(cat)}
+                        style={[
+                          styles.filterPill,
+                          {
+                            backgroundColor: active ? tint : colors.bg,
+                            borderColor: active ? tint : colors.border,
+                            opacity: count === 0 && !active ? 0.55 : 1,
+                          },
+                        ]}
+                      >
+                        <Ionicons
+                          name={CAT_ICONS[cat]}
+                          size={12}
+                          color={active ? '#FFFFFF' : tint}
+                        />
+                        <Text
+                          style={[
+                            styles.filterPillText,
+                            { color: active ? '#FFFFFF' : colors.text },
+                          ]}
+                        >
+                          {cat}
+                          {count > 0 ? ` (${count})` : ''}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+              </View>
+            )}
 
             {places.length === 0 ? (
               <View style={[styles.emptyCard, { borderColor: colors.border }]}>
                 <Ionicons name="bookmarks-outline" size={28} color={colors.textMuted} />
                 <Text style={[styles.emptyText, { color: colors.textMuted }]}>
-                  Pan the map (or toggle Crosshair) to any gate, approach road, or fault spot
-                  and save it here for instant offline reuse.
+                  Pan the map (or enter coordinates / tap GPS) to bookmark any gate, approach
+                  road, or fault spot for offline reuse.
                 </Text>
               </View>
-            ) : (
-              places.map((p) => (
-                <View
-                  key={p.id}
-                  style={[
-                    styles.placeCard,
-                    { backgroundColor: colors.bg, borderColor: colors.border },
-                  ]}
+            ) : filteredPlaces.length === 0 ? (
+              <View style={[styles.emptyCard, { borderColor: colors.border }]}>
+                <Ionicons name="search-outline" size={26} color={colors.textMuted} />
+                <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+                  No saved places match your current search or category filter.
+                </Text>
+                <TouchableOpacity
+                  onPress={() => {
+                    setFilterCategory('ALL');
+                    setSearchQuery('');
+                  }}
+                  style={[styles.resetFilterBtn, { backgroundColor: colors.infoSoft }]}
                 >
-                  <TouchableOpacity
-                    onPress={() => {
-                      onFlyToPlace(p);
-                      onClose();
-                    }}
-                    style={styles.placeTop}
+                  <Text style={[styles.resetFilterText, { color: colors.primary }]}>
+                    Reset Filter
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              filteredPlaces.map((p) => {
+                const tint = CAT_TINTS[p.category] || colors.warning;
+                return (
+                  <View
+                    key={p.id}
+                    style={[
+                      styles.placeCard,
+                      {
+                        backgroundColor: colors.bg,
+                        borderColor: editingId === p.id ? colors.primary : colors.border,
+                        borderWidth: editingId === p.id ? 1.5 : 1,
+                      },
+                    ]}
                   >
-                    <View style={[styles.placeIcon, { backgroundColor: colors.warningSoft }]}>
-                      <Ionicons
-                        name={CAT_ICONS[p.category] || 'bookmark'}
-                        size={17}
-                        color={colors.warning}
-                      />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.placeName, { color: colors.text }]}>{p.name}</Text>
-                      <Text style={[styles.placeMeta, { color: colors.textSecondary }]}>
-                        {p.category} · {formatDD(p.latitude, p.longitude, 5)}
-                        {p.elevationM !== null ? ` · RL ${Math.round(p.elevationM)} m` : ''}
-                      </Text>
-                      {p.note ? (
-                        <Text style={[styles.placeNote, { color: colors.textMuted }]}>
-                          {p.note}
-                        </Text>
-                      ) : null}
-                    </View>
-                  </TouchableOpacity>
-
-                  <View style={[styles.pActions, { borderTopColor: colors.border }]}>
                     <TouchableOpacity
-                      onPress={() =>
-                        launchGoogleMapsNavigation(p.latitude, p.longitude, p.name)
-                      }
-                      style={styles.pBtn}
+                      onPress={() => {
+                        onFlyToPlace(p);
+                        onClose();
+                      }}
+                      style={styles.placeTop}
                     >
-                      <Ionicons name="navigate" size={15} color="#059669" />
-                      <Text style={[styles.pBtnText, { color: '#059669' }]}>Navigate</Text>
+                      <View style={[styles.placeIcon, { backgroundColor: `${tint}22` }]}>
+                        <Ionicons
+                          name={CAT_ICONS[p.category] || 'bookmark'}
+                          size={17}
+                          color={tint}
+                        />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <View style={styles.placeTitleRow}>
+                          <Text
+                            style={[styles.placeName, { color: colors.text }]}
+                            numberOfLines={1}
+                          >
+                            {p.name}
+                          </Text>
+                          <View style={[styles.catBadge, { backgroundColor: `${tint}1A` }]}>
+                            <Text style={[styles.catBadgeText, { color: tint }]}>
+                              {p.category}
+                            </Text>
+                          </View>
+                        </View>
+                        <Text style={[styles.placeMeta, { color: colors.textSecondary }]}>
+                          {formatDD(p.latitude, p.longitude, 5)}
+                          {p.elevationM !== null ? ` · RL ${Math.round(p.elevationM)} m` : ''}
+                        </Text>
+                        {p.note ? (
+                          <Text style={[styles.placeNote, { color: colors.textMuted }]}>
+                            {p.note}
+                          </Text>
+                        ) : null}
+                      </View>
                     </TouchableOpacity>
-                    <TouchableOpacity onPress={() => handleShare(p)} style={styles.pBtn}>
-                      <Ionicons name="share-social-outline" size={15} color={colors.primary} />
-                      <Text style={[styles.pBtnText, { color: colors.primary }]}>Share</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity onPress={() => handleDelete(p)} style={styles.pBtn}>
-                      <Ionicons name="trash-outline" size={15} color={colors.danger} />
-                      <Text style={[styles.pBtnText, { color: colors.danger }]}>Delete</Text>
-                    </TouchableOpacity>
+
+                    <View style={[styles.pActions, { borderTopColor: colors.border }]}>
+                      <TouchableOpacity
+                        onPress={() =>
+                          launchGoogleMapsNavigation(p.latitude, p.longitude, p.name)
+                        }
+                        style={styles.pBtn}
+                      >
+                        <Ionicons name="navigate" size={15} color="#059669" />
+                        <Text style={[styles.pBtnText, { color: '#059669' }]}>Go</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity onPress={() => startEdit(p)} style={styles.pBtn}>
+                        <Ionicons name="create-outline" size={15} color={colors.text} />
+                        <Text style={[styles.pBtnText, { color: colors.text }]}>Edit</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity onPress={() => handleShare(p)} style={styles.pBtn}>
+                        <Ionicons name="share-social-outline" size={15} color={colors.primary} />
+                        <Text style={[styles.pBtnText, { color: colors.primary }]}>Share</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity onPress={() => handleDelete(p)} style={styles.pBtn}>
+                        <Ionicons name="trash-outline" size={15} color={colors.danger} />
+                        <Text style={[styles.pBtnText, { color: colors.danger }]}>Delete</Text>
+                      </TouchableOpacity>
+                    </View>
                   </View>
-                </View>
-              ))
+                );
+              })
             )}
           </ScrollView>
         </SafeAreaView>
@@ -324,167 +713,150 @@ export function PlacesModal({
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    justifyContent: 'flex-end',
-  },
-  dismissArea: {
-    flex: 1,
-  },
+  backdrop: { flex: 1, justifyContent: 'flex-end' },
+  dismissArea: { flex: 1 },
   sheet: {
-    maxHeight: '84%',
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
+    maxHeight: '90%',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
     borderTopWidth: 1,
     paddingBottom: 16,
   },
-  handle: {
-    width: 42,
-    height: 4,
-    borderRadius: 2,
-    alignSelf: 'center',
-    marginTop: 10,
-  },
+  handle: { width: 42, height: 4, borderRadius: 2, alignSelf: 'center', marginTop: 10 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 11,
     paddingHorizontal: 18,
     paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  iconBox: {
-    width: 40,
-    height: 40,
-    borderRadius: 11,
+  iconBox: { width: 40, height: 40, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  title: { fontSize: 19, fontWeight: '900' },
+  subtitle: { fontSize: 11.5, fontWeight: '600', marginTop: 1 },
+  closeBtn: { padding: 6 },
+  body: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 18 },
+  addCard: { borderRadius: 16, padding: 13, gap: 9 },
+  addCardHeader: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'space-between',
   },
-  title: {
-    fontSize: 19,
-    fontWeight: '800',
+  addCardTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  addModeDot: { width: 8, height: 8, borderRadius: 4 },
+  cancelPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
   },
-  subtitle: {
-    fontSize: 11.5,
-    fontWeight: '600',
-    marginTop: 1,
+  cancelPillText: { fontSize: 11, fontWeight: '800' },
+  rowBetween: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
-  closeBtn: {
-    padding: 6,
-  },
-  body: {
-    paddingHorizontal: 18,
-    paddingBottom: 16,
-  },
-  addCard: {
-    borderRadius: 14,
-    borderWidth: 1,
-    padding: 12,
-    gap: 8,
-  },
-  secLabel: {
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.7,
-    marginBottom: 2,
-  },
-  catRow: {
-    gap: 6,
-    paddingBottom: 2,
-  },
+  secLabel: { fontSize: 11, fontWeight: '800', letterSpacing: 0.7, marginBottom: 2 },
+  catRow: { gap: 6, paddingBottom: 2 },
   catChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 16,
+    paddingHorizontal: 11,
+    paddingVertical: 6.5,
+    borderRadius: 999,
     borderWidth: 1,
   },
-  catText: {
-    fontSize: 11.5,
-    fontWeight: '700',
-  },
+  catText: { fontSize: 11.5, fontWeight: '700' },
   input: {
     borderWidth: 1,
-    borderRadius: 10,
+    borderRadius: 11,
     paddingHorizontal: 12,
-    height: 42,
-    fontSize: 14,
+    height: 41,
+    fontSize: 13.5,
     fontWeight: '600',
   },
+  coordInputsRow: { flexDirection: 'row', gap: 8 },
+  miniRow: { flexDirection: 'row', gap: 8 },
+  miniBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    height: 36,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  miniBtnText: { fontSize: 11.5, fontWeight: '800' },
   saveBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 7,
-    height: 44,
-    borderRadius: 10,
+    height: 45,
+    borderRadius: 999,
     marginTop: 2,
   },
-  saveBtnText: {
-    fontSize: 14,
-    fontWeight: '800',
-  },
-  placeCard: {
-    borderRadius: 12,
+  saveBtnText: { fontSize: 14, fontWeight: '900' },
+  filterBlock: { gap: 8, marginBottom: 4 },
+  searchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
     borderWidth: 1,
-    overflow: 'hidden',
-    marginTop: 8,
+    borderRadius: 999,
+    paddingHorizontal: 13,
+    height: 40,
   },
-  placeTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    padding: 11,
-  },
-  placeIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  placeName: {
-    fontSize: 15,
-    fontWeight: '800',
-  },
-  placeMeta: {
-    fontSize: 11.5,
+  searchInput: {
+    flex: 1,
+    fontSize: 13,
     fontWeight: '600',
-    marginTop: 2,
+    paddingVertical: 0,
   },
-  placeNote: {
-    fontSize: 12,
-    marginTop: 2,
-  },
-  pActions: {
+  filterRow: { gap: 6, paddingBottom: 2 },
+  filterPill: {
     flexDirection: 'row',
-    borderTopWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
   },
+  filterPillText: { fontSize: 11.5, fontWeight: '800' },
+  placeCard: { borderRadius: 14, overflow: 'hidden', marginTop: 8 },
+  placeTop: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12 },
+  placeIcon: { width: 38, height: 38, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  placeTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  placeName: { fontSize: 14.5, fontWeight: '800', flexShrink: 1 },
+  catBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999 },
+  catBadgeText: { fontSize: 9.5, fontWeight: '800' },
+  placeMeta: { fontSize: 11.5, fontWeight: '600', marginTop: 2 },
+  placeNote: { fontSize: 12, fontStyle: 'italic', marginTop: 2 },
+  pActions: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth },
   pBtn: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
-    paddingVertical: 9,
+    paddingVertical: 9.5,
   },
-  pBtnText: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
+  pBtnText: { fontSize: 12, fontWeight: '700' },
   emptyCard: {
     borderWidth: 1,
     borderStyle: 'dashed',
-    borderRadius: 12,
-    padding: 18,
+    borderRadius: 14,
+    padding: 20,
     alignItems: 'center',
     gap: 8,
-    marginTop: 6,
+    marginTop: 8,
   },
-  emptyText: {
-    fontSize: 12.5,
-    textAlign: 'center',
-    lineHeight: 18,
-  },
+  emptyText: { fontSize: 13, textAlign: 'center', lineHeight: 19 },
+  resetFilterBtn: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 999, marginTop: 2 },
+  resetFilterText: { fontSize: 12, fontWeight: '800' },
 });
