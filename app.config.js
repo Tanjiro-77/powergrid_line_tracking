@@ -52,10 +52,5 @@ module.exports = {
     experiments: {
       typedRoutes: false,
     },
-    extra: {
-      eas: {
-        projectId: '52e4e4df-3b64-4ed2-9e2b-c7d0e81b7b28',
-      },
-    },
   },
 };
